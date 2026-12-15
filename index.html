@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone farm · Public performance dashboard</title>
+<meta name="description" content="Follow real TikTok posts across two iPhones. Compare reach, saves and engagement, and inspect the source posts.">
+<meta name="theme-color" content="#f5f6f2">
+<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><nav><a class="brand" href="./"><img src="mark.svg" width="34" height="34" alt="">Phone farm</a>
+<div class="navlinks"><a href="#performance">Overview</a><a href="#explore">Results</a><a href="#outcomes">App impact</a></div>
+<button id="info"><span>About the data</span> <i data-icon="info"></i></button></nav></header>
+<main>
+<div class="intro" id="performance">
+<div><div class="eyebrow"><span class="dot"></span><span id="fresh">Checking snapshot</span></div>
+<h1>Farm performance</h1><p id="summary">Loading published TikTok posts…</p></div>
+<div class="controls"><label><i data-icon="calendar"></i><select id="period" aria-label="Posting dates"><option value="0">All time</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="1">Today</option></select><i data-icon="down"></i></label>
+<button id="refresh" aria-label="Load latest published snapshot" title="Load latest published snapshot"><i data-icon="refresh"></i></button></div>
+</div>
+<div id="warning" hidden></div>
+<section id="panels">
+<article id="performance-card">
+<div id="kpis"></div>
+<div id="graph-title"><strong>Views per post</strong><div id="legend"></div></div>
+<div id="chart"></div>
+<div class="caption" id="chart-caption"></div>
+</article>
+<article id="phones">
+<div class="devicehead"><h2>Device split</h2><i data-icon="phone"></i></div>
+<div class="split"></div>
+<div id="deviceDetails"></div>
+</article>
+</section>
+<section id="explore">
+<div class="sectiontitle"><h2>Results <span id="resultcount"></span></h2>
+<div class="tabs" id="tabs"><button data-tab="Posts">Posts</button><button data-tab="Accounts">Accounts</button><button data-tab="Formats">Formats</button></div>
+</div>
+<article id="tablecard">
+<div class="toolbar">
+<div class="search"><i data-icon="search"></i><input placeholder="Search posts or accounts" id="search" type="search" aria-label="Search posts or accounts"></div>
+<div class="right"><label><i data-icon="phone"></i><select id="device" aria-label="Filter by phone"><option value="">Both phones</option><option value="BRAVO">Bravo</option><option value="CHARLIE">Charlie</option></select><i data-icon="down"></i></label>
+<button id="export" title="Download filtered results" aria-label="Download CSV"><i data-icon="download"></i><span>CSV</span></button></div>
+</div>
+<div id="filter"></div><div id="table"></div><div id="more"></div></article>
+</section>
+<section id="outcomes"></section>
+<footer><span>Phone farm · TikTok</span><button id="method">Sources &amp; calculations <i data-icon="up"></i></button></footer>
+</main>
+<dialog id="detail"></dialog>
+<div id="tip" hidden></div>
+<div id="toast" role="status" hidden></div>
+</body></html>
