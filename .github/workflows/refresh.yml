@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          ref: main
       - name: Install locked readers
         if: github.event_name != 'push'
         run: npm ci --prefix cloud --ignore-scripts --no-audit --no-fund
@@ -30,16 +31,6 @@ jobs:
           RC_API_KEY: ${{ secrets.RC_API_KEY }}
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
         run: node tools/outcomes.mjs
-      - name: Read first-time downloads when configured
-        if: github.event_name != 'push'
-        continue-on-error: true
-        timeout-minutes: 3
-        env:
-          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_VENDOR_NUMBER: ${{ secrets.ASC_VENDOR_NUMBER }}
-        run: node tools/downloads.mjs
       - name: Reconcile TikTok readings
         if: github.event_name != 'push'
         env:

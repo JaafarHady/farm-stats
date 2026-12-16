@@ -1,1 +1,8 @@
-SELECT toString(toDate(started)) AS day, count() AS starts, countIf(paywall>=started) AS reached FROM (SELECT person_id,minIf(timestamp,event='onboarding_started') AS started,maxIf(timestamp,event='paywall_viewed') AS paywall FROM events WHERE properties.environment='production' AND timestamp >= '2026-10-28' AND event IN ('onboarding_started','paywall_viewed') GROUP BY person_id HAVING countIf(event='onboarding_started')>0) GROUP BY day ORDER BY day LIMIT 5000
+WITH starts AS (
+ SELECT properties.onboarding_attempt_id AS attempt, min(timestamp) AS started
+ FROM events
+ WHERE event = 'onboarding_started' AND properties.environment = 'production' AND properties.distribution_channel = 'app_store' AND properties.schema_version = '2' AND properties.flow_version = 'rise-introduction-2' AND (toIntOrZero(splitByChar('.', toString(properties.app_version))[1]) * 1000000 + toIntOrZero(splitByChar('.', toString(properties.app_version))[2]) * 1000 + toIntOrZero(splitByChar('.', toString(properties.app_version))[3])) >= 1000002 AND properties.onboarding_attempt_id IS NOT NULL AND timestamp >= '2026-12-10 00:00:00'
+ GROUP BY attempt
+)
+SELECT intDiv(toUnixTimestamp(started), 300) * 300 AS bucket, count() AS downloads
+FROM starts GROUP BY bucket ORDER BY bucket LIMIT 5000

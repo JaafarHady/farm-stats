@@ -64,20 +64,25 @@ function revenue() {
 }
 function saveCohorts(rows) {
   if (
-    !rows?.length ||
+    !Array.isArray(rows) ||
+    rows.length >= 5000 ||
     rows.some(
-      ([date, n, p]) =>
-        !/^\d{4}-\d\d-\d\d$/.test(date) ||
+      ([t, n]) =>
+        !Number.isSafeInteger(t) ||
+        t % 300 !== 0 ||
+        t * 1000 < Date.parse(start) ||
+        t * 1000 > Date.now() ||
         !Number.isSafeInteger(n) ||
-        !Number.isSafeInteger(p) ||
-        n < p ||
-        p < 0,
+        n <= 0,
     ) ||
     new Set(rows.map((r) => r[0])).size !== rows.length
   )
-    throw Error('Invalid cohort data')
+    throw Error('Invalid PostHog response')
   write(path.join(dataDir, 'posthog.json'), { at: new Date(), rows })
-  console.log('PostHog', rows.length, 'cohorts')
+  console.log(
+    'PostHog onboarding starts',
+    rows.reduce((s, r) => s + r[1], 0),
+  )
 }
 async function posthog() {
   if (process.argv.includes('--import-posthog'))

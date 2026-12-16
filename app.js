@@ -184,7 +184,19 @@ function summarize() {
     if (measured || p.at >= start) ranked.push({ ...p, gain: measured ? delta : null })
   }
   selection = { views: observed ? sum : null }
-  for (const key of ['downloads', 'revenue', 'posthog']) {
+  const downloads = data.app.downloads
+  selection.downloads = null
+  if (downloads && start <= downloads.at && end > start) {
+    selection.downloads = 0
+    for (const b of points) if (b.t <= downloads.at) b.downloads = 0
+    for (const [ts, n] of downloads.rows) {
+      if (ts < start || ts >= end) continue
+      points[Math.floor((ts - base) / unit)].downloads += n
+      selection.downloads += n
+    }
+    if (end - downloads.at > 2 * H) selection.downloadsNote = 'Through ' + md(downloads.at)
+  }
+  for (const key of ['revenue']) {
     const app = data.app[key]
     const days = new Map(app?.rows ?? [])
     let total = null,
@@ -192,7 +204,7 @@ function summarize() {
       missing = 0
     if (app && start % D === 0 && (end % D === 0 || end >= Date.now() - 10000)) {
       for (let t = start; t < end; t += D) {
-        const v = days.get(iso(t)) ?? (key === 'posthog' && t <= app.at ? 0 : null)
+        const v = days.get(iso(t)) ?? null
         if (unit === D) points[(t - start) / D][key] = v
         if (v == null) {
           missing++
@@ -282,7 +294,7 @@ function hide() {
 function draw() {
   if (!selection) return
   hide()
-  const unit = metric === 'views' ? selection.unit : D
+  const unit = metric === 'revenue' ? D : selection.unit
   $('[data-mode="change"]').textContent = unit === D ? 'Daily' : unit === H ? 'Hourly' : '5 min'
   document
     .querySelectorAll('#mode button')
@@ -296,7 +308,7 @@ function draw() {
           : selection[metric + 'Note'] === 'Daily only'
             ? 'Choose calendar days for ' + labels[metric].toLowerCase() + '.'
             : metric === 'downloads'
-              ? 'Waiting for Apple’s download report.'
+              ? 'No onboarding data for this period.'
               : 'No revenue report in this range.'
     plot.onpointerdown = plot.onpointermove = plot.onkeydown = null
     return
@@ -606,17 +618,13 @@ $('#refresh').onclick = () => {
     ' posts checked. Views count changes when recorded, including earlier posts. Gaps indicate missing checks. Tracking began ' +
     stamp(Math.min(...data.rows.map((p) => p.at))) +
     '.</p>' +
-    '<b>App Store · ' +
+    '<b>PostHog · ' +
     updated('downloads') +
-    '</b><p>First-time downloads. Apple reports by day.</p>' +
+    '</b><p>Downloads count distinct onboarding attempts started, as defined in Rise Conversion v2.</p>' +
     '<b>RevenueCat · ' +
     updated('revenue') +
     '</b><p>Daily revenue in USD after refunds.</p>' +
-    '<b>PostHog · ' +
-    updated('posthog') +
-    '</b><p>' +
-    amount('posthog', selection.posthog) +
-    ' first onboarding starts in this range. App totals include every channel. TikTok attribution is unknown.</p>' +
+    '<p>App totals include every channel. TikTok attribution is unknown.</p>' +
     '<p>Hourly checks run on GitHub. Only maintainers can request a full refresh.</p>'
   $('#details').showModal()
 }
