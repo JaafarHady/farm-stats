@@ -13,7 +13,7 @@ export function samples(post, ...sets) {
 
 export function appSeries(read, from) {
   const app = {}
-  for (const key of ['revenue', 'posthog']) {
+  for (const key of ['revenue', 'mrr', 'trials', 'paid', 'posthog']) {
     const input = read(key)
     if (!input?.rows || !Number.isFinite(Date.parse(input.at))) continue
     if (key === 'posthog') {
@@ -29,6 +29,27 @@ export function appSeries(read, from) {
         rows: input.rows
           .filter(([ts]) => ts * 1000 >= Date.parse(from))
           .map(([ts, n]) => [ts * 1000, n]),
+      }
+      // Only day-level counts leave the build for the seven conversion milestones.
+      if (
+        input.rows.every(
+          (row) =>
+            row.length === 8 &&
+            row.slice(2).every((x) => Number.isSafeInteger(x) && x >= 0 && x <= row[1]),
+        )
+      ) {
+        const byDay = new Map()
+        for (const [t, ...counts] of input.rows) {
+          if (t * 1000 < Date.parse(from)) continue
+          const day = new Date(t * 1000).toISOString().slice(0, 10)
+          const totals = byDay.get(day) ?? Array(7).fill(0)
+          counts.forEach((n, i) => (totals[i] += n))
+          byDay.set(day, totals)
+        }
+        app.funnel = {
+          at: Date.parse(input.at),
+          rows: [...byDay].map(([day, counts]) => [day, ...counts]),
+        }
       }
       continue
     }

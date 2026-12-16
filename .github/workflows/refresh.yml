@@ -2,7 +2,8 @@ name: Refresh phone stats
 on:
   workflow_dispatch:
   schedule:
-    - cron: '23 * * * *'
+    # Retry the hourly slot if GitHub delays or drops a scheduled event.
+    - cron: '11,31,51 * * * *'
   push:
     branches: [main]
 permissions: {}
@@ -14,6 +15,8 @@ jobs:
     if: github.repository == 'JaafarHady/farm-stats' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      deploy: ${{ steps.slot.outputs.deploy }}
     permissions:
       contents: write
     steps:
@@ -21,43 +24,52 @@ jobs:
         with:
           persist-credentials: false
           ref: main
+      - name: Check whether the current UTC hour already has a sample
+        id: slot
+        run: |
+          node -e 'const last=require("./data.json").asOf
+            const due=process.env.GITHUB_EVENT_NAME!=="schedule" || Math.floor(last/3600000)<Math.floor(Date.now()/3600000)
+            console.log("deploy="+due)' >> "$GITHUB_OUTPUT"
       - name: Install locked readers
-        if: github.event_name != 'push'
+        if: steps.slot.outputs.deploy == 'true' && github.event_name != 'push'
         run: npm ci --prefix cloud --ignore-scripts --no-audit --no-fund
       - name: Update app aggregates when configured
-        if: github.event_name != 'push'
+        if: steps.slot.outputs.deploy == 'true' && github.event_name != 'push'
         continue-on-error: true
         env:
           RC_API_KEY: ${{ secrets.RC_API_KEY }}
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
         run: node tools/outcomes.mjs
       - name: Reconcile TikTok readings
-        if: github.event_name != 'push'
+        if: steps.slot.outputs.deploy == 'true' && github.event_name != 'push'
         env:
           MONID_API_KEY: ${{ secrets.MONID_API_KEY }}
           CROSS: ${{ github.event_name == 'workflow_dispatch' }}
         run: node cloud/update.mjs
       - name: Store verified readings
-        if: github.event_name != 'push'
+        if: steps.slot.outputs.deploy == 'true' && github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- data.json
+          git add -- data.json [0-9]*.webp
           if ! git diff --cached --quiet; then
             git commit -m 'Refresh phone stats'
             git -c credential.helper='!gh auth git-credential' push origin HEAD:main
           fi
       - name: Stage public files
+        if: steps.slot.outputs.deploy == 'true'
         run: |
           mkdir public
-          cp index.html mark.svg style.css app.js data.json *.woff2 *-license.txt *.webp public/
+          cp index.html mark.svg style.css app.js model.js data.json *.woff2 *-license.txt *.webp public/
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
+        if: steps.slot.outputs.deploy == 'true'
         with:
           path: public
   publish:
     needs: prepare
+    if: needs.prepare.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write

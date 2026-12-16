@@ -91,3 +91,34 @@ export function reconcile(old, crawl, free, now) {
   }
   return posts
 }
+
+// Only the full public feed may introduce IDs. Old account history predates
+// this dashboard. Explicit fields keep captions and provider URLs private.
+export function discover(primary, known, now) {
+  const found = []
+  const ids = new Set(known.map((p) => p.id))
+  const handles = new Set(known.map((p) => p.handle))
+  for (const p of primary) {
+    if (
+      ids.has(p.id) ||
+      !handles.has(p.handle) ||
+      p.kind !== 'photo' ||
+      !Number.isSafeInteger(p.at) ||
+      p.at < Date.parse('2026-12-16') ||
+      p.at > now
+    )
+      continue
+    ids.add(p.id)
+    found.push({
+      id: p.id,
+      handle: p.handle,
+      at: p.at,
+      format: 'other',
+      hook: '',
+      cover: false,
+      slides: 0,
+      series: [],
+    })
+  }
+  return found
+}

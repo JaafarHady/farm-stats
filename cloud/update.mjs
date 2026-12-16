@@ -1,6 +1,7 @@
 import { appSeries, samples } from './series.mjs'
-// Only refresh IDs verified by the farm ledger. Never include raw API responses.
-import { normalize, reconcile } from './readings.mjs'
+// Discover public photo posts and keep raw provider responses out of the feed.
+import sharp from 'sharp'
+import { normalize, reconcile, discover } from './readings.mjs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import fs from 'node:fs'
@@ -25,13 +26,40 @@ const cross = process.env.CROSS === 'true' || new Date().getUTCHours() % 2 === 0
 let full = 0,
   received = 0
 const next = new Map()
+async function cacheCover(id, src) {
+  try {
+    const url = new URL(src)
+    if (
+      url.protocol !== 'https:' ||
+      !/(^|\.)tiktokcdn(-[a-z]+)?\.com$/.test(url.hostname) ||
+      url.port
+    )
+      return false
+    const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000) })
+    if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) return false
+    const image = await sharp(Buffer.from(await res.arrayBuffer()), { limitInputPixels: 25000000 })
+      .rotate()
+      .resize(580, 980, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 85 })
+      .toBuffer()
+    fs.writeFileSync(id + '.webp', image)
+    return true
+  } catch {
+    return false
+  }
+}
 async function refresh(handle) {
+  const covers = new Map()
   if (!/^[\w.-]+$/.test(handle)) throw Error('Account name invalid')
   async function read(provider, args) {
     try {
       const file = path.join(dir, provider + '-' + handle + '.json')
       await cli(['run', '-p', provider, ...args, '-w', '70', '-o', file])
-      return normalize(json(file), handle)
+      const raw = json(file)
+      const rows = normalize(raw, handle)
+      if (provider === 'crawl4ai')
+        for (const row of raw.rows ?? []) covers.set(row.post_id, row.cover)
+      return rows
     } catch {
       return []
     }
@@ -52,7 +80,11 @@ async function refresh(handle) {
   if (primary.length || secondary.length) received++
   const now = Date.now()
   const merged = reconcile(Object.fromEntries(prior.map((p) => [p.id, p])), primary, secondary, now)
-  for (const p of prior) {
+  for (const p of [...prior, ...discover(primary, prior, now)]) {
+    if (!p.cover && covers.has(p.id) && (await cacheCover(p.id, covers.get(p.id)))) {
+      p.cover = true
+      p.slides = 1
+    }
     const m = merged[p.id]
     const stale = m.observed !== now
     const priorCounts = { at: p.observed }
@@ -72,7 +104,7 @@ async function refresh(handle) {
       conflict,
       carried,
       stale,
-      prior: stale || conflict || p.stale || p.conflict ? undefined : priorCounts,
+      prior: !p.observed || stale || conflict || p.stale || p.conflict ? undefined : priorCounts,
     })
   }
 }
@@ -89,8 +121,9 @@ try {
   fs.rmSync(dir, { force: true, recursive: true })
 }
 if (!received || !full) throw Error('No full feed. Preserve the previous dashboard.')
-data.rows = old.map((p) => next.get(p.id))
-if (next.size !== old.length) throw Error('Data integrity check failed')
+if (old.some((p) => !next.has(p.id))) throw Error('Data integrity check failed')
+data.rows = [...next.values()].sort((a, b) => a.at - b.at)
+data.expected = data.rows.length
 data.baseline = data.asOf
 data.asOf = Math.max(...data.rows.map((p) => p.observed))
 data.full = full
@@ -109,9 +142,9 @@ console.log(
   'of',
   handles.length,
   '| updated',
-  old.length - stale,
+  data.rows.length - stale,
   'of',
-  old.length,
+  data.rows.length,
   '| cross-check',
   cross,
 )

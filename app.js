@@ -1,9 +1,15 @@
 'use strict'
 const $ = (s) => document.querySelector(s)
 const icons = {
+  compare: 'M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4',
+  trials: 'M8 3h8m-6 0v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M8 14h8',
+  mrr: 'M3 11a9 9 0 0 1 15-5l2 2m0-5v5h-5M21 13a9 9 0 0 1-15 5l-2-2m0 5v-5h5',
+  info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v5m0-9v.5',
+  posts:
+    'M8 3h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 7v12a2 2 0 0 0 2 2h12M6 14l5-5 4 4 2-2 4 4M16 7h.1',
+  external: 'M14 4h6v6m0-6L10 14m0-9H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4',
+  search: 'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM15.5 15.5 21 21',
   refresh: 'M20 10a8 8 0 1 0-.7 6M20 4v6h-6',
-  calendar:
-    'M4 5h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM7 3v4m10-4v4M3 10h18',
   down: 'm6 9 6 6 6-6',
   left: 'm15 6-6 6 6 6',
   right: 'm9 6 6 6-6 6',
@@ -17,6 +23,7 @@ const icon = (k) =>
   icons[k] +
   '"/></svg>'
 document.querySelectorAll('i[data-icon]').forEach((el) => (el.innerHTML = icon(el.dataset.icon)))
+const all = (selector) => [...document.querySelectorAll(selector)]
 const H = 3600000,
   D = 24 * H,
   day = (t) => Math.floor(t / D) * D,
@@ -26,21 +33,46 @@ const md = (t) => fmt(t, { month: 'short', day: 'numeric' })
 const hm = (t) => fmt(t, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const stamp = (t) => md(t) + ', ' + new Date(t).getUTCFullYear() + ' · ' + hm(t) + ' UTC'
 const num = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
-const compact = (n) => n.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 const amount = (k, v) =>
   v == null
     ? '—'
-    : k === 'revenue'
+    : k === 'revenue' || k === 'mrr'
       ? v.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
       : num(v)
-const labels = { views: 'Views', downloads: 'Downloads', revenue: 'Revenue' }
-const palette = {
-  views: ['#2064ef', '#eff5ff'],
-  downloads: ['#7645d6', '#f5f0ff'],
-  revenue: ['#038561', '#eaf9f4'],
+const metrics = {
+  views: [
+    'Views',
+    '#38e690',
+    'All views gained in this period, including earlier posts. Each increase is assigned to the check that first recorded it.',
+  ],
+  downloads: [
+    'Downloads',
+    '#9873ff',
+    'Distinct onboarding attempts started on production App Store builds of Rise, across all sources. PostHog measures starts rather than App Store installs.',
+  ],
+  revenue: [
+    'Revenue',
+    '#34e488',
+    'Daily revenue after refunds in US dollars, across all channels. RevenueCat can revise the current day.',
+  ],
+  posts: [
+    'Posts',
+    '#59acff',
+    'Public photo posts published by the tracked TikTok accounts during this period. Times are in UTC.',
+  ],
+  trials: [
+    'New trials',
+    '#bb83ff',
+    'Free trials that started during this period, as reported by RevenueCat. Trials can unlock the app before a payment occurs.',
+  ],
+  mrr: [
+    'MRR',
+    '#3bea97',
+    'Monthly recurring revenue at the end of this period, in US dollars. RevenueCat converts active subscriptions to their monthly equivalent.',
+  ],
 }
 const presets = {
-  all: 'No date range override',
+  all: 'All time',
   today: 'Today',
   yesterday: 'Yesterday',
   hour: 'Last hour',
@@ -52,19 +84,24 @@ const presets = {
   d180: 'Last 180 days',
   week: 'Last week',
 }
-let data,
-  choice = 'all',
-  metric = 'views',
+
+let data, current, previous, activeMetric, post, index
+let choice = 'today',
+  scope = 'published',
   mode = 'total',
+  customStart,
+  customEnd,
   start,
-  end,
-  selection,
-  points,
-  ranked,
-  post,
-  index,
-  focusPoint
-let customStart, customEnd
+  end
+const dateText = (lo, hi) => (day(lo) === day(hi - 1) ? md(lo) : md(lo) + ' – ' + md(hi - 1))
+const labelFor = (key) => key.replaceAll('-', ' ').replace(/^./, (c) => c.toUpperCase())
+const fmtPct = (a, b) => (b == null || b === 0 ? '—' : num(Math.round((a / b) * 1000) / 10) + '%')
+const newEl = (tag, cls, text) => {
+  const el = document.createElement(tag)
+  if (cls) el.className = cls
+  if (text != null) el.textContent = text
+  return el
+}
 const menu = $('#menu')
 $('#presets').innerHTML = Object.entries(presets)
   .map(([k, v]) => '<button data-choice="' + k + '">' + v + '</button>')
@@ -86,7 +123,7 @@ document.addEventListener('keydown', (e) => {
     showMenu(false)
     $('#dates').focus()
   }
-  if ($('#viewer').open && ['ArrowLeft', 'ArrowRight'].includes(e.key))
+  if ($('#viewer').open && post.slides && ['ArrowLeft', 'ArrowRight'].includes(e.key))
     move(e.key === 'ArrowRight' ? 1 : -1)
 })
 menu.onclick = (e) => {
@@ -97,6 +134,7 @@ menu.onclick = (e) => {
     const fixed = key === 'fixed'
     $('#custom h2').textContent = fixed ? 'Custom fixed date range' : 'From date until now'
     $('#endLabel').hidden = !fixed
+    $('#from').min = data.from
     $('#from').max = $('#through').max = iso(Date.now())
     $('#from').value = iso(start)
     $('#through').value = iso(end - 1)
@@ -135,430 +173,542 @@ function period() {
   const [lo, hi] = ranges[choice] || [today - (Number(choice.slice(1)) - 1) * D, now]
   start = Math.max(Date.parse(data.from), lo)
   end = hi
-  const title =
-    choice === 'all'
-      ? 'All time'
-      : presets[choice] || (choice === 'since' ? 'Since ' + md(lo) : md(lo) + ' – ' + md(hi - 1))
-  $('#period').textContent = title
-  $('#dates').title = iso(lo) + ' — ' + iso(hi - 1) + ' UTC'
-  $('#interval').textContent =
-    end <= start
-      ? 'Before tracking'
+  $('#period').textContent = presets[choice] || (choice === 'since' ? 'Since ' + md(lo) : 'Custom')
+  $('#interval').textContent = end <= start ? 'Before tracking' : dateText(start, end)
+  $('#earlier').disabled = start <= Date.parse(data.from)
+  $('#later').disabled = hi >= now
+  const isDay = hi - lo <= D
+  $('#comparison').options[0].textContent =
+    choice === 'today'
+      ? 'vs. yesterday'
       : choice === 'hour'
-        ? hm(start) + ' – ' + hm(end) + ' UTC'
-        : day(start) === day(end - 1)
-          ? md(start) + ' · UTC'
-          : md(start) + ' – ' + md(end - 1) + ' · UTC'
+        ? 'vs. previous hour'
+        : isDay
+          ? 'vs. previous day'
+          : 'vs. previous period'
+  $('#comparison').options[1].disabled = !isDay
+  if (!isDay && $('#comparison').value === 'week') $('#comparison').value = 'previous'
+  $('#cohort').options[1].textContent = $('#period').textContent
+  current = analytics.report(data, start, end)
+  const offset =
+    $('#comparison').value === 'week'
+      ? 7 * D
+      : choice === 'hour'
+        ? H
+        : choice === 'day'
+          ? D
+          : day(hi - 1) + D - day(lo)
+  const priorStart = lo - offset
+  // Compare calendar totals. Today's figures remain provisional.
+  previous =
+    $('#comparison').value === 'off' || priorStart < Date.parse(data.from) || choice === 'all'
+      ? null
+      : analytics.report(
+          data,
+          priorStart,
+          choice === 'hour' || choice === 'day' ? hi - offset : day(hi - 1) + D - offset,
+        )
+  $('#compareBox').hidden = choice === 'all'
 }
-// Each delta belongs to the interval when we first observed it. Never
-// distribute a late check across hours or days without a measurement.
-function summarize() {
-  const unit = choice === 'hour' ? 5 * 60000 : end - start <= 2 * D ? H : D
-  points = []
-  const base = Math.floor(start / unit) * unit
-  for (let t = base; t < end; t += unit)
-    points.push({ t, until: Math.min(end, t + unit), views: null, posts: 0 })
-  ranked = []
-  let sum = 0,
-    observed = false
-  for (const p of data.rows) {
-    if (p.at >= end || end <= start) continue
-    if (p.at >= start) points[Math.floor((p.at - base) / unit)].posts++
-    let previous = 0,
-      delta = 0,
-      measured = false
-    for (const [t, v] of p.series) {
-      if (t >= end) break
-      if (t >= start) {
-        const bucket = points[Math.floor((t - base) / unit)]
-        bucket.views = (bucket.views ?? 0) + v - previous
-        delta += v - previous
-        measured = true
-      }
-      previous = v
-    }
-    if (measured) {
-      sum += delta
-      observed = true
-    }
-    if (measured || p.at >= start) ranked.push({ ...p, gain: measured ? delta : null })
-  }
-  selection = { views: observed ? sum : null }
-  const downloads = data.app.downloads
-  selection.downloads = null
-  if (downloads && start <= downloads.at && end > start) {
-    selection.downloads = 0
-    for (const b of points) if (b.t <= downloads.at) b.downloads = 0
-    for (const [ts, n] of downloads.rows) {
-      if (ts < start || ts >= end) continue
-      points[Math.floor((ts - base) / unit)].downloads += n
-      selection.downloads += n
-    }
-    if (end - downloads.at > 2 * H) selection.downloadsNote = 'Through ' + md(downloads.at)
-  }
-  for (const key of ['revenue']) {
-    const app = data.app[key]
-    const days = new Map(app?.rows ?? [])
-    let total = null,
-      last,
-      missing = 0
-    if (app && start % D === 0 && (end % D === 0 || end >= Date.now() - 10000)) {
-      for (let t = start; t < end; t += D) {
-        const v = days.get(iso(t)) ?? null
-        if (unit === D) points[(t - start) / D][key] = v
-        if (v == null) {
-          missing++
-          continue
-        }
-        total = (total ?? 0) + v
-        last = t
-      }
-    }
-    selection[key] = total
-    selection[key + 'Note'] = !app
-      ? 'Pending'
-      : start % D !== 0
-        ? 'Daily only'
-        : total === null
-          ? 'No report'
-          : missing
-            ? day(end - 1) - last === missing * D
-              ? 'Through ' + md(last)
-              : 'Partial'
-            : ''
-  }
-  selection.unit = unit
-  const totals = {}
-  for (const b of points)
-    for (const k of Object.keys(labels)) {
-      if (b[k] != null) totals[k] = (totals[k] ?? 0) + b[k]
-      b[k + 'Total'] = b[k] != null ? totals[k] : null
-    }
+function shift(direction) {
+  const span = Math.max(D, day(end - 1) + D - day(start))
+  const today = day(Date.now())
+  customStart = Math.max(Date.parse(data.from), Math.min(today, day(start) + direction * span))
+  customEnd = customStart + span
+  choice =
+    customStart === today
+      ? 'today'
+      : customStart === today - D && span === D
+        ? 'yesterday'
+        : 'fixed'
+  render()
 }
-function render() {
-  if (!data) return
-  period()
-  summarize()
-  if (!menu.hidden) showMenu(false)
-  $('#metrics').innerHTML = Object.entries(labels)
-    .map(([k, label]) => {
-      const note =
-        selection[k + 'Note'] ||
-        (k === 'views' && data.rows.some((p) => p.stale || p.conflict) ? 'Partial' : '')
-      const [color, tint] = palette[k]
-      return (
-        '<button class="metric" data-key="' +
-        k +
-        '" aria-pressed="' +
-        (k === metric) +
-        '" style="--accent:' +
-        color +
-        ';--tone:' +
-        tint +
-        '"><span><i>' +
-        icon(k) +
-        '</i>' +
-        label +
-        '</span><strong>' +
-        amount(k, selection[k]) +
-        '</strong>' +
-        (note ? '<small>' + note + '</small>' : '') +
-        '</button>'
-      )
-    })
-    .join('')
-  $('#message').hidden = true
-  $('#age').textContent = age()
-  draw()
-  gallery()
-}
-$('#metrics').onclick = (e) => {
-  const button = e.target.closest('button')
-  if (button) {
-    metric = button.dataset.key
-    render()
-  }
-}
-$('#mode').onclick = (e) => {
-  if (e.target.dataset.mode) {
-    mode = e.target.dataset.mode
-    draw()
-  }
-}
-const plot = $('#plot'),
-  tip = $('#tooltip')
-function hide() {
-  tip.hidden = true
-  $('#cursor')?.setAttribute('visibility', 'hidden')
-}
-function draw() {
-  if (!selection) return
-  hide()
-  const unit = metric === 'revenue' ? D : selection.unit
-  $('[data-mode="change"]').textContent = unit === D ? 'Daily' : unit === H ? 'Hourly' : '5 min'
-  document
-    .querySelectorAll('#mode button')
-    .forEach((el) => el.setAttribute('aria-pressed', el.dataset.mode === mode))
-  if (selection[metric] == null) {
-    plot.innerText =
-      end <= start
-        ? 'Tracking started ' + md(Date.parse(data.from)) + ' 2026.'
-        : metric === 'views'
-          ? 'No checks in this range.'
-          : selection[metric + 'Note'] === 'Daily only'
-            ? 'Choose calendar days for ' + labels[metric].toLowerCase() + '.'
-            : metric === 'downloads'
-              ? 'No onboarding data for this period.'
-              : 'No revenue report in this range.'
-    plot.onpointerdown = plot.onpointermove = plot.onkeydown = null
+$('#earlier').onclick = () => shift(-1)
+$('#later').onclick = () => shift(1)
+$('#comparison').onchange = render
+
+// Draw a path through measured values. The glow and the filled area share
+// the same geometry. Markers and hover position use the original timestamps.
+let chartId = 0
+function graph(
+  host,
+  points,
+  color,
+  { big = false, zero = false, bars = false, format = num, daily = false, domain = null } = {},
+) {
+  host.replaceChildren()
+  host.onpointermove = host.onpointerdown = host.onkeydown = null
+  if (!points.length) {
+    if (big) host.append(newEl('span', 'empty', 'No readings for this period.'))
     return
   }
-  const series =
-    unit !== selection.unit
-      ? [...new Set(points.map((b) => day(b.t)))].map((t) => ({
-          t,
-          until: Math.min(end, t + D),
-          [metric]: new Map(data.app[metric].rows).get(iso(t)),
-        }))
-      : points
-  if (series !== points) {
-    let sum = 0
-    for (const b of series) if (b[metric] != null) b[metric + 'Total'] = sum += b[metric]
+  const id = 'line' + ++chartId
+  const w = host.clientWidth || 160,
+    h = host.clientHeight || 70
+  const left = big ? 11 : 6,
+    right = w - (big ? 11 : 7),
+    top = big ? 14 : 8,
+    bottom = h - (big ? 30 : 9)
+  const values = points.map((p) => p[1])
+  const min = Math.min(0, ...values),
+    max = Math.max(0, ...values)
+  const startTime = domain?.[0] ?? points[0][0],
+    endTime = domain?.[1] ?? points.at(-1)[0]
+  const x = (t) =>
+    endTime === startTime
+      ? right
+      : left + ((t - startTime) / (endTime - startTime)) * (right - left)
+  const y = (v) =>
+    max === min ? (top + bottom) * 0.5 : bottom - ((v - min) / (max - min)) * (bottom - top)
+  const coords = points.map(([t, n]) => [x(t), y(n)])
+  const [lastX, lastY] = coords.at(-1)
+  const lineWidth = big ? 2.65 : host.classList.contains('tinyChart') ? 1.6 : 2.35
+  let path = ''
+  if (zero) path = 'M' + left + ' ' + y(0)
+  let prev = zero ? [left, y(0)] : null
+  for (const [X, Y] of coords) {
+    if (!prev) {
+      path = 'M' + X + ' ' + Y
+      prev = [X, Y]
+      continue
+    }
+    const [a, b] = prev,
+      dx = (X - a) * 0.37
+    path += ' C' + (a + dx) + ' ' + b + ' ' + (X - dx) + ' ' + Y + ' ' + X + ' ' + Y
+    prev = [X, Y]
   }
-  const total = mode === 'total',
-    key = metric + (total ? 'Total' : '')
-  const samples = series.map((b) => b[key])
-  const w = plot.clientWidth,
-    h = plot.clientHeight,
-    left = w < 550 ? 40 : 56,
-    right = w - 19,
-    top = 16,
-    bottom = h - 32
-  const min = Math.min(0, ...samples),
-    max = Math.max(0, ...samples)
-  const raw = (max - min || 4) / 5,
-    mag = 10 ** Math.floor(Math.log10(raw))
-  const step = Math.max(
-    metric === 'revenue' ? 0.01 : 1,
-    mag * [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((v) => v * mag >= raw),
-  )
-  const low = Math.floor(min / step) * step,
-    high = Math.max(low + step, Math.ceil(max / step) * step, max === 0 && min === 0 ? 4 : 0)
-  const stride = (right - left) / series.length,
-    x = (i) => left + (i + (total ? 1 : 0.5)) * stride,
-    y = (v) => top + ((high - v) / (high - low)) * (bottom - top)
-  const c = palette[metric][0]
+  const flat = points.length === 1 && !zero
+  if (flat && !big) path = 'M' + left + ' ' + lastY + 'H' + lastX
+  const origin = zero || flat ? left : coords[0][0]
   let svg =
-    '<svg width="' +
+    '<svg aria-hidden="true" width="' +
     w +
     '" height="' +
     h +
-    '" aria-hidden="true"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="' +
-    c +
-    '" stop-opacity=".19"/><stop offset="1" stop-color="' +
-    c +
-    '" stop-opacity=".012"/></linearGradient></defs>'
-  for (let v = low; v <= high + step / 100; v += step) {
-    const label = (metric === 'revenue' ? '$' : '') + compact(v)
-    svg +=
-      '<text x="' +
-      (left - 11) +
-      '" y="' +
-      (y(v) + 4) +
-      '" text-anchor="end">' +
-      label +
-      '</text><path stroke="#e6ecf4" stroke-dasharray="4 4" d="M' +
-      left +
-      ' ' +
-      y(v) +
-      'H' +
-      right +
-      '"/>'
-  }
-  const gap = Math.ceil(series.length / Math.max(2, Math.floor((right - left) / 76)))
-  const labelAt = (t) => (unit === D ? md(t) : hm(t))
-  series.forEach((b, i) => {
-    if ((series.length - 1 - i) % gap === 0)
+    '"><defs>' +
+    '<linearGradient id="' +
+    id +
+    '" x2="0" y2="1"><stop stop-color="' +
+    color +
+    '" stop-opacity=".27"/><stop offset="1" stop-color="' +
+    color +
+    '" stop-opacity="0"/></linearGradient></defs>'
+  if (big) {
+    for (const v of [top, (top + bottom) / 2, bottom])
       svg +=
-        '<text x="' +
-        Math.min(right - 6, Math.max(left + 5, x(i))) +
-        '" y="' +
-        (h - 5) +
-        '" text-anchor="middle">' +
-        labelAt(b.t) +
-        '</text>'
-  })
-  let last,
-    curve = '',
-    dots = ''
-  function flush() {
-    if (!curve) return
+        '<path stroke="#ffffff14" stroke-dasharray="3 5" d="M' +
+        left +
+        ' ' +
+        v +
+        'H' +
+        right +
+        '"/>'
+    const tag = (t) => (daily ? md(t) : hm(t))
+    if (endTime !== startTime)
+      svg += '<text x="' + left + '" y="' + (h - 5) + '">' + tag(startTime) + '</text>'
     svg +=
-      '<path fill="url(#fill)" d="' +
-      curve +
-      'V' +
-      y(0) +
-      'H' +
-      last.begin +
-      'Z"/><path fill="none" stroke="' +
-      c +
-      '" stroke-linejoin="round" stroke-width="3" stroke-linecap="round" d="' +
-      curve +
-      '"/>'
-    curve = ''
+      '<text x="' + right + '" y="' + (h - 5) + '" text-anchor="end">' + tag(endTime) + '</text>'
   }
-  for (const [i, v] of samples.entries()) {
-    if (v == null) {
-      flush()
-      last = null
-      continue
-    }
-    const X = x(i),
-      Y = y(v)
-    if (!total) {
-      const bw = Math.min(70, stride * 0.65)
+  if (bars) {
+    const width = Math.min(35, ((right - left) / points.length) * 0.6)
+    for (const [X, Y] of coords)
       svg +=
-        '<rect x="' +
-        (X - bw / 2) +
+        '<rect fill="' +
+        color +
+        '" x="' +
+        Math.min(w - width, Math.max(0, X - width / 2)) +
         '" y="' +
         Math.min(y(0) - 1, Y) +
         '" width="' +
-        bw +
+        width +
         '" height="' +
-        Math.max(2, Math.abs(y(0) - Y)) +
-        '" fill="' +
-        c +
-        '" rx="' +
-        Math.min(6, bw / 4) +
-        '"/>'
-      continue
-    }
-    if (i === 0) {
-      last = { x: left, y: y(0), begin: left }
-      curve = 'M' + left + ' ' + last.y
-    }
-    if (!last) curve = 'M' + X + ' ' + Y
-    else {
-      const dx = (X - last.x) * 0.39
-      curve += ' C' + (last.x + dx) + ' ' + last.y + ' ' + (X - dx) + ' ' + Y + ' ' + X + ' ' + Y
-    }
-    if (series.length <= 14 || !last || samples[i + 1] == null)
-      dots +=
-        '<circle cx="' +
-        X +
-        '" cy="' +
-        Y +
-        '" r="4.6" stroke="white" stroke-width="2" fill="' +
-        c +
-        '"/>'
-    last = { x: X, y: Y, begin: last?.begin ?? X }
+        Math.max(2, Math.abs(Y - y(0))) +
+        '" rx="3"/>'
+  } else {
+    if (!flat)
+      svg += '<path d="' + path + 'V' + bottom + 'H' + origin + 'Z" fill="url(#' + id + ')"/>'
+    svg +=
+      '<path d="' +
+      path +
+      '" fill="none" stroke="' +
+      color +
+      '" stroke-width="' +
+      lineWidth +
+      '" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 4px ' +
+      color +
+      '99)"/>'
+    svg +=
+      '<circle fill="white" cx="' +
+      lastX +
+      '" cy="' +
+      lastY +
+      '" r="' +
+      (big ? 4.6 : 3.4) +
+      '" style="filter:drop-shadow(0 0 4px ' +
+      color +
+      ') drop-shadow(0 0 4px #ffffff88)"/>'
   }
-  flush()
-  plot.innerHTML =
-    svg +
-    dots +
-    '<g id="cursor" visibility="hidden"><path d="M0 ' +
-    top +
-    'V' +
-    bottom +
-    '" stroke="' +
-    c +
-    '" stroke-dasharray="4 3"/><circle r="6" fill="' +
-    c +
-    '" stroke="white" stroke-width="2"/></g></svg>'
-  focusPoint = series.length - 1
-  function inspect(i) {
-    focusPoint = Math.max(0, Math.min(series.length - 1, i))
-    const b = series[focusPoint],
-      X = x(focusPoint),
-      cursor = $('#cursor')
-    cursor.setAttribute('visibility', 'visible')
-    cursor.setAttribute('transform', 'translate(' + X + ' 0)')
-    cursor.lastChild.setAttribute('cy', y(b[key] ?? 0))
-    cursor.lastChild.style.display = b[key] == null ? 'none' : ''
-    let html = '<b>' + md(b.t) + (unit < D ? ' · ' + hm(b.t) + ' UTC' : '') + '</b>'
-    const line = (name, v) => (html += '<p>' + name + '<b>' + v + '</b></p>')
-    if (total) line('Cumulative', amount(metric, b[key]))
-    for (const k of Object.keys(labels))
-      if (k === metric || (unit === D && series === points)) line(labels[k], amount(k, b[k]))
-    if (b.posts) line('Published', b.posts)
-    tip.innerHTML = html
-    tip.hidden = false
-    tip.style.top = plot.offsetTop + 4 + 'px'
-    tip.style.left =
+  host.innerHTML = svg + '</svg>'
+  if (!big) return
+  const tip = newEl('div', 'tooltip'),
+    cursor = newEl('div', 'cursor')
+  host.append(tip, cursor)
+  tip.hidden = cursor.hidden = true
+  let selected = points.length - 1
+  const inspect = (i) => {
+    selected = Math.max(0, Math.min(i, points.length - 1))
+    const [t, n] = points[selected],
+      [X, Y] = coords[selected]
+    cursor.hidden = tip.hidden = false
+    cursor.style.left = X + 'px'
+    cursor.style.top = Y + 'px'
+    tip.replaceChildren(
+      newEl('b', '', format(n)),
+      newEl('span', '', md(t) + (daily && host.id !== 'postPlot' ? '' : ' · ' + hm(t) + ' UTC')),
+    )
+    tip.style.left = Math.min(w - tip.offsetWidth, Math.max(0, X - tip.offsetWidth / 2)) + 'px'
+    tip.style.top = (Y > 70 ? Y - tip.offsetHeight - 10 : Y + 10) + 'px'
+  }
+  host.onpointermove = host.onpointerdown = (e) => {
+    const mouse = e.clientX - host.getBoundingClientRect().left
+    let i = 0
+    while (i < coords.length - 1 && (coords[i][0] + coords[i + 1][0]) / 2 < mouse) i++
+    inspect(i)
+  }
+  host.onblur = host.onpointerleave = () => {
+    tip.hidden = cursor.hidden = true
+  }
+  host.onkeydown = (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault()
+      e.stopPropagation()
+      inspect(selected + (e.key === 'ArrowRight' ? 1 : -1))
+    }
+  }
+}
+function drawCards() {
+  const rolling = end > start && end - start <= 2 * D
+  const history = rolling ? analytics.report(data, day(end - 1) - 6 * D, end) : current
+  for (const [key, [label, color]] of Object.entries(metrics)) {
+    let card = $('[data-key="' + key + '"]')
+    if (!card) {
+      card = newEl('button', 'metric surface')
+      card.dataset.key = key
+      card.innerHTML =
+        '<span class="number"><span class="label">' +
+        icon(key) +
+        label +
+        '</span><strong></strong><small></small></span><span class="spark"></span>'
+      card.onclick = () => {
+        activeMetric = key
+        mode = 'total'
+        $('#chart').showModal()
+        metricChart()
+      }
+      $('#metrics').append(card)
+    }
+    const value = current.values[key],
+      old = previous?.values[key]
+    card.querySelector('strong').textContent = amount(key, value)
+    const delta = card.querySelector('small')
+    delta.replaceChildren()
+    if (value !== null && old != null) {
+      const diff = value - old
+      if (diff !== 0)
+        delta.append(
+          newEl(
+            'span',
+            diff > 0 ? 'up' : 'down',
+            (diff > 0 ? '↑ ' : '↓ ') +
+              (old ? fmtPct(Math.abs(diff), Math.abs(old)) : amount(key, Math.abs(diff))),
+          ),
+        )
+      delta.append(newEl('span', '', diff === 0 ? 'No change' : 'vs. ' + amount(key, old)))
+    } else if (value === null) {
+      delta.textContent =
+        start % D !== 0 && ['trials', 'revenue', 'mrr', 'paid'].includes(key)
+          ? 'Daily only'
+          : 'No reading'
+    } else if (!previous && choice !== 'all' && $('#comparison').value !== 'off') {
+      delta.textContent = 'No earlier data'
+    }
+    const spark = card.querySelector('.spark')
+    const trend = analytics.series(history, key, false)
+    graph(spark, trend, color)
+    if (rolling && trend.length) spark.append(newEl('span', 'spark-window', '7D'))
+    card.title =
+      label + ' · ' + (rolling ? '7-day trend' : dateText(start, end)) + ' · Open details'
+  }
+}
+function metricChart() {
+  const k = activeMetric,
+    [title, color, note] = metrics[k]
+  const daily = ['mrr', 'revenue', 'trials', 'paid'].includes(k)
+  const range =
+    daily && end - start <= D ? analytics.report(data, day(end - 1) - 6 * D, end) : current
+  $('#chartTitle').textContent = title
+  $('#chartDates').textContent = dateText(start, end) + ' · UTC'
+  $('#chartValue').textContent = amount(k, current.values[k])
+  $('#mode').hidden = k === 'mrr' || range !== current
+  $('#mode [data-mode="change"]').textContent =
+    daily || end - start > 2 * D ? 'Daily' : end - start <= H ? '5 min' : 'Hourly'
+  for (const el of all('#mode button')) el.setAttribute('aria-pressed', el.dataset.mode === mode)
+  const cumulative = mode === 'total' && range === current
+  const points = analytics.series(range, k, cumulative)
+  $('#metricNote').textContent =
+    note +
+    (range === current ? '' : ' Chart shows the last seven days.') +
+    (k === 'views' ? ' Lines connect actual checks.' : '')
+  const options = {
+    big: true,
+    format: (n) => amount(k, n),
+    bars: !cumulative && k !== 'mrr',
+    daily: daily || end - start > 2 * D,
+  }
+  if (!options.daily && cumulative && points.length) {
+    options.zero = true
+    options.domain = [
+      range.start,
       Math.max(
-        4,
-        Math.min(
-          $('#panel').clientWidth - tip.offsetWidth - 5,
-          plot.offsetLeft + X + (X > w / 2 ? -tip.offsetWidth - 12 : 12),
-        ),
-      ) + 'px'
+        points.at(-1)[0],
+        Math.min(range.end, k === 'downloads' ? data.app.downloads.at : data.asOf),
+      ),
+    ]
+    if (k !== 'views' && options.domain[1] > points.at(-1)[0])
+      points.push([options.domain[1], range.values[k]])
+  } else if (!points.length && range.values[k] === 0) {
+    points.push(
+      [range.start, 0],
+      [Math.min(range.end, k === 'downloads' ? data.app.downloads.at : data.asOf), 0],
+    )
   }
-  plot.onpointermove = plot.onpointerdown = (e) =>
-    inspect(
-      Math.round(
-        (e.clientX - plot.getBoundingClientRect().left - left) / stride - (total ? 1 : 0.5),
+  graph($('#plot'), points, color, options)
+}
+$('#mode').onclick = (e) => {
+  if (!e.target.dataset.mode) return
+  mode = e.target.dataset.mode
+  metricChart()
+}
+function renderFunnel() {
+  const f = $('#funnel'),
+    key = $('#cohort').value
+  const from =
+    key === 'selected'
+      ? day(start)
+      : key === 'all'
+        ? Date.parse(data.from)
+        : day(Date.now()) - (key === 'd7' ? 6 : 29) * D
+  const to = key === 'selected' ? end : Date.now()
+  if (key === 'selected' && start % D !== 0) {
+    f.replaceChildren(
+      newEl(
+        'p',
+        'empty',
+        'Funnel counts are available for calendar days. Select a different date range.',
       ),
     )
-  plot.onpointerleave = (e) => {
-    if (e.pointerType === 'mouse') hide()
+    return
   }
-  plot.onblur = hide
-  plot.onkeydown = (e) => {
-    if (e.key === 'Escape') hide()
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault()
-      inspect(focusPoint + (e.key === 'ArrowLeft' ? -1 : 1))
-    }
+  const counts = analytics.funnel(data.app.funnel, from, to)
+  f.replaceChildren()
+  if (!counts) {
+    f.append(newEl('p', 'empty', 'No funnel reading for these dates.'))
+    return
   }
-}
-new ResizeObserver(draw).observe(plot)
-document.addEventListener('pointerdown', (e) => {
-  if (!plot.contains(e.target)) hide()
-})
-function gallery() {
-  const cards = $('#gallery'),
-    order = $('#sort').value
-  cards.replaceChildren()
-  $('#posts h2').textContent = order === 'views' ? 'Top posts' : 'Posts'
-  const sorted = ranked
-    .slice()
-    .sort((a, b) =>
-      order === 'oldest'
-        ? a.at - b.at
-        : order === 'latest'
-          ? b.at - a.at
-          : (b.gain ?? -Infinity) - (a.gain ?? -Infinity) || b.at - a.at,
+  const steps = [
+    'Downloads',
+    'Finished onboarding',
+    'Saw paywall',
+    'Tapped a plan',
+    'Unlocked access',
+    'Signed in',
+    'Reached the app',
+  ]
+  const head = newEl('div', 'row funnel-head')
+  head.append(newEl('span', '', 'Step'), newEl('span', '', 'Count'), newEl('span', '', 'Of starts'))
+  f.append(head)
+  for (const [i, name] of steps.entries()) {
+    const row = newEl('div', 'funnel-row')
+    const scale = newEl('span', 'scale')
+    scale.style.width = (counts[0] ? (counts[i] / counts[0]) * 100 : 0) + '%'
+    row.append(
+      scale,
+      newEl('span', 'step', name),
+      newEl('b', '', num(counts[i])),
+      newEl('span', 'pct', fmtPct(counts[i], counts[0])),
     )
-  for (const p of sorted) {
-    const card = document.createElement('button')
-    card.className = 'post'
-    card.innerHTML =
-      '<span class="cover"><span class="back"></span><img></span><span class="caption"><b></b><span class="views">' +
-      icon('views') +
-      amount('views', p.gain) +
-      '</span></span><time></time>'
-    card.querySelector('b').textContent = '@' + p.handle
-    card.querySelector('time').dateTime = new Date(p.at).toISOString()
-    card.querySelector('time').textContent = stamp(p.at)
-    const img = card.querySelector('img')
-    if (cards.children.length > 3) img.loading = 'lazy'
-    img.src = p.id + '.webp'
-    img.alt = p.hook || 'TikTok post'
-    card.querySelector('.back').style.backgroundImage = 'url(' + p.id + '.webp)'
-    card.title =
-      amount('views', p.gain) + ' views recorded in range · ' + num(p.views) + ' lifetime'
-    card.onclick = () => {
-      post = p
-      index = 0
-      move(0)
-      $('#viewer').showModal()
-    }
-    cards.append(card)
+    row.title = i
+      ? fmtPct(counts[i], counts[i - 1]) + ' of previous step'
+      : 'Distinct onboarding starts'
+    f.append(row)
   }
-  if (!sorted.length) cards.innerHTML = '<p>No post readings for this period.</p>'
+  const paid = analytics.report(data, from, to).values.paid
+  const summary = newEl('div', 'row funnel-foot')
+  summary.append(
+    newEl('span', '', 'Paid subscription starts & changes'),
+    newEl('b', '', amount('paid', paid)),
+  )
+  summary.title = 'RevenueCat · All channels during these dates, independent of onboarding.'
+  f.append(summary)
+  f.append(
+    newEl(
+      'p',
+      'footnote',
+      counts[0]
+        ? '7 days to convert · Access includes trials'
+        : 'No onboarding starts in this period.',
+    ),
+  )
 }
+$('#cohort').onchange = renderFunnel
+
+function gallery() {
+  const query = $('#search').value.trim().toLowerCase()
+  const sort = $('#sort').value
+  const published = scope === 'published'
+  const rows = current.posts.filter(
+    (p) =>
+      (!published || p.published) &&
+      (!query ||
+        [p.hook, '@' + p.handle, labelFor(p.format)].join(' ').toLowerCase().includes(query)),
+  )
+  const value = (p) => (sort === 'views' ? p.gain : p[sort])
+  rows.sort((a, b) =>
+    sort === 'latest'
+      ? b.at - a.at
+      : sort === 'oldest'
+        ? a.at - b.at
+        : (value(b) ?? -Infinity) - (value(a) ?? -Infinity) || b.at - a.at,
+  )
+  const parent = $('#gallery')
+  parent.replaceChildren()
+  $('#postCount').textContent = rows.length
+  for (const btn of all('#scope button'))
+    btn.setAttribute('aria-pressed', btn.dataset.scope === scope)
+  if (!rows.length) {
+    parent.append(
+      newEl(
+        'p',
+        'empty',
+        query
+          ? 'No posts match your search.'
+          : published
+            ? 'No new posts in this period.'
+            : 'No checks in this period.',
+      ),
+    )
+    if (published && !query && current.posts.length) {
+      const link = newEl('button', 'seeAll', 'See views on earlier posts')
+      link.onclick = () => selectScope('activity')
+      parent.append(link)
+    }
+    return
+  }
+  const header = newEl('div', 'feed-head')
+  for (const name of ['Post', 'Published · UTC', 'Trend', 'Views'])
+    header.append(newEl('span', '', name))
+  parent.append(header)
+  for (const p of rows) {
+    const btn = newEl('button', 'post')
+    const thumb = newEl('span', 'thumb')
+    if (p.cover) {
+      const image = newEl('img')
+      image.loading = 'lazy'
+      image.alt = ''
+      image.src = p.id + '.webp'
+      thumb.append(image)
+    } else thumb.innerHTML = icon('posts')
+    const copy = newEl('span', 'copy')
+    const name = p.hook || (p.format === 'other' ? 'TikTok slideshow' : labelFor(p.format))
+    copy.append(newEl('b', '', name), newEl('span', 'handle', '@' + p.handle))
+    const when = newEl('time')
+    when.dateTime = new Date(p.at).toISOString()
+    when.title = stamp(p.at)
+    when.append(
+      newEl('b', '', hm(p.at)),
+      newEl('span', '', day(p.at) === day(Date.now()) ? 'Today' : md(p.at)),
+    )
+    const spark = newEl('span', 'tinyChart')
+    const score = newEl('span', 'score')
+    score.append(newEl('b', '', amount('views', p.gain)))
+    const last = p.series.filter(([t]) => t < end)
+    const prev = last.at(-2)
+    if (p.gain === null) score.append(newEl('span', 'muted', 'Pending'))
+    else if (p.stale || p.conflict) score.append(newEl('span', 'muted', 'Last known'))
+    else if (sort === 'likes' || sort === 'saves')
+      score.append(newEl('span', 'muted', amount(sort, p[sort]) + ' ' + sort))
+    else if (prev && last.at(-1)[0] >= start) {
+      const gain = last.at(-1)[1] - prev[1]
+      const change = newEl(
+        'span',
+        gain === 0 ? 'muted' : gain > 0 ? 'positive' : 'negative',
+        (gain > 0 ? '+' : '') + num(gain),
+      )
+      change.title = 'Change since ' + stamp(prev[0])
+      score.append(change)
+    } else score.append(newEl('span', 'muted', 'First check'))
+    btn.append(thumb, copy, when, spark, score)
+    btn.title = name + ' · ' + stamp(p.at) + ' · ' + num(p.views) + ' lifetime views'
+    btn.onclick = () => openPost(p)
+    parent.append(btn)
+    graph(spark, last, '#35dd8a', { zero: true, domain: [p.at, last.at(-1)?.[0] ?? end] })
+  }
+  parent.append(
+    newEl(
+      'p',
+      'feed-note',
+      'Views gained in range · Change since the previous check · Lifetime trend',
+    ),
+  )
+}
+function selectScope(value) {
+  scope = value
+  $('#sort').value = scope === 'published' ? 'latest' : 'views'
+  gallery()
+}
+$('#scope').onclick = (e) => {
+  if (e.target.dataset.scope) selectScope(e.target.dataset.scope)
+}
+$('#search').oninput = gallery
 $('#sort').onchange = gallery
+
+function openPost(p) {
+  post = p
+  index = 0
+  $('#author').textContent = '@' + p.handle
+  $('#hook').textContent =
+    p.hook || (p.format === 'other' ? 'TikTok slideshow' : labelFor(p.format))
+  $('#stamp').textContent = stamp(p.at)
+  $('#link').href = 'https://www.tiktok.com/@' + p.handle + '/photo/' + p.id
+  $('#postTotal').textContent = num(p.views) + ' views'
+  $('#postDelta').textContent = amount('views', p.gain) + ' in range'
+  const stats = $('#postStats')
+  stats.replaceChildren()
+  for (const key of ['likes', 'comments', 'saves', 'shares']) {
+    const item = newEl('div')
+    item.append(newEl('span', '', labelFor(key)), newEl('b', '', amount(key, p[key])))
+    stats.append(item)
+  }
+  $('#postInfo small').textContent =
+    'Last checked ' +
+    stamp(p.observed) +
+    (p.stale || p.conflict || Object.keys(p.carried ?? {}).length
+      ? ' · Some stats use earlier readings.'
+      : '')
+  $('#frame').hidden = !p.slides
+  $('#viewer').classList.toggle('no-image', !p.slides)
+  if (p.slides) move(0)
+  $('#viewer').showModal()
+  postChart()
+}
+function postChart() {
+  graph($('#postPlot'), post.series, '#37ea90', {
+    big: true,
+    zero: true,
+    domain: [post.at, post.observed],
+    daily: post.observed - post.at > 24 * H,
+  })
+}
 function move(by) {
   index = Math.max(0, Math.min(post.slides - 1, index + by))
   $('#slide').src = post.id + (index ? '-' + index : '') + '.webp'
@@ -567,9 +717,6 @@ function move(by) {
   $('#next').disabled = index === post.slides - 1
   $('#slideNav').hidden = post.slides < 2
   $('#count').textContent = index + 1 + ' / ' + post.slides
-  $('#author').textContent = '@' + post.handle + ' · ' + num(post.views) + ' lifetime views'
-  $('#stamp').textContent = stamp(post.at)
-  $('#link').href = 'https://www.tiktok.com/@' + post.handle + '/photo/' + post.id
 }
 $('#prev').onclick = () => move(-1)
 $('#next').onclick = () => move(1)
@@ -603,35 +750,67 @@ function age() {
           : Math.floor(n / 1440) + 'd ago')
   )
 }
-$('#refresh').onclick = () => {
+function render() {
+  if (!data) return
+  showMenu(false)
+  $('#dashboard').hidden = false
+  period()
+  drawCards()
+  gallery()
+  renderFunnel()
+  updateAge()
+}
+function updateAge() {
+  $('#age').textContent = age()
+  $('#refresh').classList.toggle('late', Date.now() - data.asOf > 90 * 60000)
+  $('#updated').textContent = 'Updated ' + stamp(data.asOf)
+}
+function about() {
   if (!data) return load()
-  const app = data.app
-  const updated = (key) => (app[key] ? stamp(app[key].at) : 'Awaiting first report')
-  const checked = data.rows.filter((p) => !p.stale && !p.conflict).length
-  $('#sources').innerHTML =
-    '<b>Monid · ' +
-    stamp(data.asOf) +
-    '</b><p>' +
-    checked +
-    ' of ' +
-    data.expected +
-    ' posts checked. Views count changes when recorded, including earlier posts. Gaps indicate missing checks. Tracking began ' +
-    stamp(Math.min(...data.rows.map((p) => p.at))) +
-    '.</p>' +
-    '<b>PostHog · ' +
-    updated('downloads') +
-    '</b><p>Downloads count distinct onboarding attempts started, as defined in Rise Conversion v2.</p>' +
-    '<b>RevenueCat · ' +
-    updated('revenue') +
-    '</b><p>Daily revenue in USD after refunds.</p>' +
-    '<p>App totals include every channel. TikTok attribution is unknown.</p>' +
-    '<p>Hourly checks run on GitHub. Only maintainers can request a full refresh.</p>'
+  const source = $('#sources')
+  source.replaceChildren()
+  const entries = [
+    [
+      'TikTok · ' + stamp(data.asOf),
+      data.rows.filter((p) => !p.stale && !p.conflict).length +
+        ' of ' +
+        data.rows.length +
+        ' posts checked. New posts on tracked accounts appear on refresh. Views include gains on earlier posts. Lines join readings and the first check includes all views to date.',
+    ],
+    [
+      'Comparisons',
+      'Figures for today are provisional. Comparisons use the full previous calendar period. Small charts show daily totals over seven days for short selections. Tap any metric to explore it.',
+    ],
+    [
+      'PostHog · ' + (data.app.downloads ? stamp(data.app.downloads.at) : 'Pending'),
+      metrics.downloads[2] +
+        ' The funnel follows each start for seven days. Finishing means reaching step 25. Unlocking means the purchase flow reported an active entitlement, which may include a free trial. Recent cohorts can still change.',
+    ],
+    [
+      'RevenueCat · ' + (data.app.revenue ? stamp(data.app.revenue.at) : 'Pending'),
+      'Daily US dollars after refunds. Paid subscription figures include paid product changes. App metrics cover all channels. Individual TikTok posts cannot be credited with specific downloads or purchases.',
+    ],
+  ]
+  for (const [heading, description] of entries)
+    source.append(newEl('b', '', heading), newEl('p', '', description))
   $('#details').showModal()
 }
-$('#reload').onclick = async () => {
+for (const button of all('[data-info],#refresh')) button.onclick = about
+$('#reload').onclick = () => {
   $('#details').close()
-  await load()
+  load()
 }
+let resizeTimer
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer)
+  resizeTimer = setTimeout(() => {
+    if (!data) return
+    drawCards()
+    if ($('#chart').open) metricChart()
+    if ($('#viewer').open) postChart()
+    else gallery()
+  }, 100)
+})
 async function load() {
   try {
     const res = await fetch('data.json?at=' + Date.now(), { cache: 'no-store' })
@@ -643,6 +822,7 @@ async function load() {
     )
       throw Error()
     data = next
+    $('#message').hidden = true
     render()
   } catch (err) {
     $('#message').hidden = false
@@ -654,7 +834,10 @@ async function load() {
 }
 load()
 setInterval(() => {
-  if (data) $('#age').textContent = age()
+  if (data) {
+    updateAge()
+    if (choice === 'today' && day(start) !== day(Date.now()) && !$('dialog[open]')) render()
+  }
 }, 60000)
 setInterval(() => {
   if (!document.hidden && !$('dialog[open]')) load()

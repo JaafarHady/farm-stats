@@ -3,78 +3,141 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#f6f9ff" />
-    <title>Phone farm · Results</title>
+    <meta name="theme-color" content="#08080a" />
+    <title>Rise · Live dashboard</title>
     <meta
       name="description"
-      content="Explore the phone farm’s TikTok posts, view history, app downloads and revenue."
+      content="Today at Rise. Follow new TikTok posts, view growth, downloads, the onboarding funnel and subscription revenue."
     />
-    <link rel="icon" href="mark.svg" />
-    <link rel="preload" as="font" type="font/woff2" href="plus-jakarta-sans.woff2" crossorigin />
+    <link rel="icon" href="rise.webp" />
     <link rel="stylesheet" href="style.css" />
+    <script src="model.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
     <main>
       <header>
-        <h1><img src="mark.svg" alt="" width="34" height="34" />Phone farm</h1>
+        <div class="picker">
+          <button id="dates" aria-expanded="false" aria-controls="menu">
+            <span id="period">Today</span><i data-icon="down"></i>
+          </button>
+          <div id="menu" hidden>
+            <div id="presets"></div>
+            <button data-choice="since">From a date until now</button>
+            <button data-choice="fixed">Custom date range</button>
+          </div>
+        </div>
+        <div id="dayNav">
+          <button aria-label="Previous period" id="earlier"><i data-icon="left"></i></button>
+          <span id="interval"></span>
+          <button aria-label="Next period" id="later"><i data-icon="right"></i></button>
+        </div>
         <div class="tools">
+          <label class="select" id="compareBox"
+            ><i data-icon="compare"></i>
+            <select id="comparison" aria-label="Compare with">
+              <option value="previous">vs. yesterday</option>
+              <option value="week">vs. last week</option>
+              <option value="off">No comparison</option></select
+            ><i data-icon="down"></i>
+          </label>
           <button
             id="refresh"
+            title="Data sources and refresh"
             aria-label="Refresh and data sources"
-            title="Refresh and data sources"
           >
-            <span id="age"></span><i data-icon="refresh"></i>
+            <span class="status"></span><span id="age">Refresh</span><i data-icon="refresh"></i>
           </button>
-          <div class="picker">
-            <button id="dates" class="box" aria-expanded="false" aria-controls="menu">
-              <i data-icon="calendar"></i><span id="period">All time</span><i data-icon="down"></i>
-            </button>
-            <div id="menu" hidden>
-              <div id="presets"></div>
-              <div class="sticky">
-                <button data-choice="since">From custom date until now…</button
-                ><button data-choice="fixed">Custom fixed date range…</button>
-              </div>
-            </div>
-          </div>
         </div>
       </header>
-      <section id="panel" aria-label="Performance">
-        <div id="metrics"></div>
-        <div class="axisbar">
-          <span id="interval"></span>
-          <div id="mode">
-            <button data-mode="total" aria-pressed="true">Cumulative</button
-            ><button data-mode="change">Daily</button>
-          </div>
-        </div>
-        <div
-          id="plot"
-          tabindex="0"
-          aria-label="Performance chart. Use left and right arrows to explore."
-        ></div>
-        <div id="tooltip" hidden></div>
-      </section>
-      <section id="posts">
-        <div class="row">
-          <h2>Top posts</h2>
-          <label class="box"
-            ><select id="sort" aria-label="Sort posts">
-              <option value="views">Most viewed</option>
-              <option value="latest">Newest first</option>
-              <option value="oldest">Oldest first</option></select
-            ><i data-icon="down"></i
-          ></label>
-        </div>
-        <div id="gallery"></div>
-      </section>
       <p id="message" role="status">Loading results…</p>
+      <div id="dashboard" hidden>
+        <section id="metrics" aria-label="Business metrics"></section>
+        <div class="content">
+          <section id="posts">
+            <div class="row heading">
+              <h2>Posts <span id="postCount"></span></h2>
+              <div class="segmented" id="scope">
+                <button data-scope="published" aria-pressed="true">Published</button>
+                <button data-scope="activity">All activity</button>
+              </div>
+            </div>
+            <div class="feed surface">
+              <div id="filters">
+                <label class="search"
+                  ><i data-icon="search"></i
+                  ><input
+                    type="search"
+                    placeholder="Search posts or accounts"
+                    aria-label="Search posts or accounts"
+                    id="search"
+                /></label>
+                <label class="select"
+                  ><select id="sort" aria-label="Sort posts">
+                    <option value="latest">Newest</option>
+                    <option value="views">Most views</option>
+                    <option value="oldest">Oldest</option>
+                    <option value="likes">Most likes</option>
+                    <option value="saves">Most saves</option></select
+                  ><i data-icon="down"></i
+                ></label>
+              </div>
+              <div id="gallery"></div>
+            </div>
+          </section>
+          <section id="conversion">
+            <div class="row heading">
+              <h2>
+                Conversion
+                <button
+                  class="info"
+                  title="Funnel definitions"
+                  data-info
+                  aria-label="About conversion"
+                >
+                  <i data-icon="info"></i>
+                </button>
+              </h2>
+              <label class="select"
+                ><select id="cohort" aria-label="Funnel dates">
+                  <option value="d7">Last 7 days</option>
+                  <option value="selected">Today</option>
+                  <option value="d30">Last 30 days</option>
+                  <option value="all">All time</option></select
+                ><i data-icon="down"></i
+              ></label>
+            </div>
+            <div id="funnel" class="surface"></div>
+          </section>
+        </div>
+        <footer>
+          <span>Rise <span class="dot">·</span> <span id="zone">UTC</span></span>
+          <span id="updated"></span>
+          <button data-info>About the data <i data-icon="info"></i></button>
+        </footer>
+      </div>
     </main>
-    <dialog id="custom">
+    <dialog id="chart" aria-labelledby="chartTitle">
+      <div class="row">
+        <h2 id="chartTitle"></h2>
+        <button data-close aria-label="Close metric"><i data-icon="close"></i></button>
+      </div>
+      <div class="row chartHead">
+        <div>
+          <strong id="chartValue"></strong>
+          <div id="chartDates"></div>
+        </div>
+        <div class="segmented" id="mode">
+          <button data-mode="total">Cumulative</button><button data-mode="change">Daily</button>
+        </div>
+      </div>
+      <div id="plot" tabindex="0" aria-label="History. Use left and right arrows to explore."></div>
+      <p id="metricNote"></p>
+    </dialog>
+    <dialog id="custom" aria-labelledby="rangeTitle">
       <form>
         <div class="row">
-          <h2>Custom range</h2>
+          <h2 id="rangeTitle">Custom range</h2>
           <button type="button" data-close aria-label="Close"><i data-icon="close"></i></button>
         </div>
         <label>From<input type="date" id="from" required /></label>
@@ -82,9 +145,9 @@
         <div class="row"><span>UTC</span><button class="primary">Apply range</button></div>
       </form>
     </dialog>
-    <dialog id="details">
+    <dialog id="details" aria-labelledby="sourceTitle">
       <div class="row">
-        <h2>Data sources</h2>
+        <h2 id="sourceTitle">Data sources</h2>
         <button data-close aria-label="Close"><i data-icon="close"></i></button>
       </div>
       <div id="sources"></div>
@@ -94,25 +157,41 @@
           target="_blank"
           rel="noopener"
           >Run on GitHub ↗</a
-        ><button id="reload" class="primary">Load latest</button>
+        >
+        <button id="reload" class="primary">Load latest</button>
       </div>
     </dialog>
-    <dialog id="viewer">
+    <dialog id="viewer" aria-labelledby="author">
       <div class="row">
         <b id="author"></b
         ><button data-close aria-label="Close post"><i data-icon="close"></i></button>
       </div>
-      <div id="frame">
-        <img id="slide" alt="" />
-        <div id="slideNav">
-          <button id="prev" aria-label="Previous slide"><i data-icon="left"></i></button>
-          <span id="count" aria-live="polite"></span>
-          <button id="next" aria-label="Next slide"><i data-icon="right"></i></button>
+      <div class="detail">
+        <div id="frame">
+          <img id="slide" alt="" />
+          <div id="slideNav">
+            <button id="prev" aria-label="Previous slide"><i data-icon="left"></i></button>
+            <span id="count" aria-live="polite"></span>
+            <button id="next" aria-label="Next slide"><i data-icon="right"></i></button>
+          </div>
         </div>
-      </div>
-      <div class="row">
-        <span id="stamp"></span
-        ><a id="link" target="_blank" rel="noopener noreferrer">Open TikTok ↗</a>
+        <div id="postInfo">
+          <div id="stamp"></div>
+          <h2 id="hook"></h2>
+          <div class="row postHeadline">
+            <strong id="postTotal"></strong><span id="postDelta"></span>
+          </div>
+          <div
+            id="postPlot"
+            tabindex="0"
+            aria-label="Lifetime views. Use left and right arrows to explore."
+          ></div>
+          <div id="postStats"></div>
+          <small></small>
+          <a id="link" class="primary" target="_blank" rel="noopener noreferrer"
+            >Open on TikTok <i data-icon="external"></i
+          ></a>
+        </div>
       </div>
     </dialog>
   </body>

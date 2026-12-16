@@ -25,49 +25,57 @@ const rc = (endpoint) =>
       { encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] },
     ),
   )
-function revenue() {
-  const options = rc('revenue/options?realtime=true')
+const charts = [
+  ['revenue', 'revenue', 'Revenue', true],
+  ['trials', 'trials_new', 'New Trials', false],
+  ['paid', 'actives_new', 'Total Paid Subscriptions', false],
+  ['mrr', 'mrr', 'MRR', true],
+]
+function readChart(key, endpoint, label, currency) {
+  const options = rc(endpoint + '/options?realtime=true')
   const daily = options.resolutions.find((r) => r.display_name === 'day')
-  if (!daily || options.user_selectors.revenue_type.default !== 'revenue')
+  if (!daily || (key === 'revenue' && options.user_selectors.revenue_type.default !== 'revenue'))
     throw Error('Check chart options')
   const chart = rc(
-    'revenue?' +
+    endpoint +
+      '?' +
       new URLSearchParams({
         realtime: 'true',
         start_date: start,
         end_date: end,
         resolution: daily.id,
-        currency: 'USD',
+        ...(currency ? { currency: 'USD' } : {}),
       }),
   )
-  const usd = chart.summary?.total?.Revenue
+  const measure = chart.measures.findIndex((m) => m.display_name === label)
   if (
-    !Number.isFinite(usd) ||
-    chart.yaxis_currency !== 'USD' ||
+    measure < 0 ||
+    (currency && chart.yaxis_currency !== 'USD') ||
     chart.start_date * 1000 !== Date.parse(start) ||
     chart.end_date * 1000 !== Date.parse(end)
   )
     throw Error('Unexpected revenue response')
   const rows = chart.values
-    .filter((x) => x.measure === 0)
+    .filter((x) => x.measure === measure)
     .map((x) => [new Date(x.cohort * 1000).toISOString().slice(0, 10), x.value])
   if (
-    chart.measures[0].display_name !== 'Revenue' ||
     rows.length !== (Date.parse(end) - Date.parse(start)) / 86400000 + 1 ||
     rows.some(
       ([d, n], i) => !Number.isFinite(n) || Date.parse(d) !== Date.parse(start) + 86400000 * i,
     )
   )
     throw Error('Incomplete daily revenue')
-  write(path.join(dataDir, 'revenue.json'), { at: new Date(), start, end, usd, rows })
-  console.log('RevenueCat', start, end, usd, 'USD')
+  write(path.join(dataDir, key + '.json'), { at: new Date(), start, end, rows })
+  console.log('RevenueCat', label, start, end, rows.length, 'days')
 }
 function saveCohorts(rows) {
   if (
     !Array.isArray(rows) ||
-    rows.length >= 5000 ||
+    rows.length >= 50000 ||
     rows.some(
-      ([t, n]) =>
+      ([t, n, ...steps]) =>
+        (steps.length !== 6 && steps.length !== 0) ||
+        steps.some((x) => !Number.isSafeInteger(x) || x < 0 || x > n) ||
         !Number.isSafeInteger(t) ||
         t % 300 !== 0 ||
         t * 1000 < Date.parse(start) ||
@@ -106,11 +114,13 @@ async function posthog() {
   saveCohorts((await response.json()).results)
 }
 if (!process.argv.includes('--import-posthog') && (!process.env.CI || config.RC_API_KEY)) {
-  try {
-    revenue()
-  } catch {
-    console.warn('RevenueCat unavailable. Keeping previous date and numbers.')
-    process.exitCode = 1
+  for (const args of charts) {
+    try {
+      readChart(...args)
+    } catch {
+      console.warn('RevenueCat unavailable for', args[0], 'Keeping previous date and numbers.')
+      process.exitCode = 1
+    }
   }
 }
 try {
