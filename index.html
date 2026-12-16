@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Phone farm · Public performance dashboard</title>
 <meta name="description" content="Follow real TikTok posts across two iPhones. Compare reach, saves and engagement, and inspect the source posts.">
-<meta name="theme-color" content="#f5f6f2">
+<meta name="theme-color" content="#eff6ff">
 <link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css">
 <script src="app.js" defer></script>
 </head>
@@ -20,7 +20,7 @@
 <label><i data-icon="phone"></i><select id="device" aria-label="Filter by phone"><option value="">Both phones</option><option value="BRAVO">Bravo</option><option value="CHARLIE">Charlie</option></select><i data-icon="down"></i></label>
 <label><i data-icon="users"></i><select id="account" aria-label="Filter by account"><option value="">All accounts</option></select><i data-icon="down"></i></label>
 <label><i data-icon="layers"></i><select id="format" aria-label="Filter by format"><option value="">All formats</option></select><i data-icon="down"></i></label>
-<button id="refresh" aria-label="Load latest published snapshot" title="Load latest published snapshot"><i data-icon="refresh"></i></button></div>
+<small id="comparison"></small><button id="refresh" aria-label="Refresh options" title="Refresh options"><i data-icon="refresh"></i></button></div>
 </div>
 <div id="warning" hidden></div>
 <article id="kpis"></article>

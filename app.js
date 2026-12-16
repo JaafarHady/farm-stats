@@ -18,6 +18,15 @@ const phoneTag=p=>'<span class="phone '+p+'"><b></b>'+pretty(p)+'</span>'
 let data,tab='Posts',sort='views',dir=-1,limit=8,filter=null,csv=[],metricKey='views'
 let current=[],scope=[]
 const keys={views:['Views','view'],likes:['Likes','heart'],saves:['Saves','save'],comments:['Comments','heart'],shares:['Shares','share'],rate:['Engagement','trend'],count:['Posts','layers']}
+function delta(a,k){
+ if(!a.length||k==='count'||a.some(p=>!p.prior||p.stale||p.conflict))return ''
+ const prior=value(a.map(p=>p.prior),k),now=value(a,k)
+ if(prior==null||now==null)return ''
+ const diff=now-prior
+ if(Math.abs(diff)<.00001)return ''
+ const text=k==='rate'?(Math.abs(diff)*100).toFixed(2)+' pt':num(Math.abs(diff))
+ return '<em class="'+(diff>0?'positive':'negative')+'" title="Change since previous check">'+(diff>0?'+':'−')+text+'</em>'
+}
 const source=p=>p.conflict?'Counters differ':p.stale?'Last known':p.via==='both'?'Both providers':p.via==='sft'?'Free provider only':'Full provider only'
 const cover=p=>p.cover?'<img loading="lazy" alt="" src="'+p.id+'.webp">':'<div class="placeholder">'+ico('phone')+'</div>'
 const title=p=>p.hook||fmt(p.format)
@@ -29,10 +38,11 @@ function render(){
  $('.dot').classList.toggle('old',ago>43200000)
  $('#summary').textContent=scope.length?plural(group(scope,'phone').length,'iPhone')+' · '+plural(group(scope,'handle').length,'TikTok account')+' · '+plural(scope.length,'published post'):'No tracked posts published in this period.'
  const stale=scope.filter(p=>p.stale||p.conflict).length,missing=data.expected-data.rows.length
- const warnings=[missing?missing+' logged posts awaiting a match':'',stale?stale+' posts with older or conflicting counts':'',ago>43200000?'Last snapshot is over 12 hours old':''].filter(Boolean)
+ const older=scope.filter(p=>Object.keys(p.carried??{}).length).length
+ const warnings=[older?plural(older,'post')+' with older individual counters':'',data.full<data.accounts?'Full feeds available for '+data.full+' of '+data.accounts+' accounts':'',missing?missing+' logged posts awaiting a match':'',stale?stale+' posts with older or conflicting counts':'',ago>43200000?'Last snapshot is over 12 hours old':''].filter(Boolean)
  $('#warning').hidden=!warnings.length
  $('#warning').textContent=warnings.join(' · ')
- $('#kpis').innerHTML=Object.entries(keys).map(([k,[label,icon]])=>'<button data-metric="'+k+'" aria-pressed="'+(k===metricKey)+'"><small>'+label+'</small><strong>'+display(scope,k)+'</strong></button>').join('')
+ $('#kpis').innerHTML=Object.entries(keys).map(([k,[label,icon]])=>'<button data-metric="'+k+'" aria-pressed="'+(k===metricKey)+'"><small>'+label+'</small><strong>'+display(scope,k)+delta(scope,k)+'</strong></button>').join('')
  $$('[data-metric]').forEach(b=>b.onclick=()=>{metricKey=b.dataset.metric;render()})
  drawChart()
  highlights()
@@ -41,10 +51,12 @@ function render(){
 function drawChart(){
  const k=metricKey
  const c=$('#chart')
+ $('#summary').title='Posts by publication date in UTC'
+ $('#comparison').textContent=data.baseline?'Changes since '+date(data.baseline,true)+' UTC':''
  const mode=$('#chartMode').value
  c.classList.toggle('curve',mode==='curve')
  const figures=$('#figures')
- figures.innerHTML='<div><small>'+keys[k][0]+'</small><strong>'+display(scope,k)+'</strong></div><div><small>Median views</small><strong>'+num(med(scope))+'</strong></div><div><small>Posts over 1K</small><strong>'+scope.filter(p=>p.views>=1000).length+' / '+scope.length+'</strong></div>'
+ figures.innerHTML='<div><small>'+keys[k][0]+'</small><strong>'+display(scope,k)+'</strong></div><div><small>Median views</small><strong>'+num(med(scope))+'</strong></div><div><small>Posts at 1K+</small><strong>'+scope.filter(p=>p.views>=1000).length+' / '+scope.length+'</strong></div>'
  if(mode==='curve')return curve(k)
 
  const max=Math.max(...scope.map(p=>value([p],k)||0),1)
@@ -86,7 +98,7 @@ function drawTable(){
   const p=o.a[0]
   const heading=single?title(p):key==='format'?fmt(o.name):'@'+o.name
   const sub=single?'@'+p.handle+' · '+fmt(p.format):key==='handle'?pretty(p.phone):plural(group(o.a,'handle').length,'account')
-  return '<tr data-index="'+i+'"><td><button class="entry">'+(single?cover(p):'<span class="rank">'+String(i+1).padStart(2,'0')+'</span>')+'<span><strong>'+esc(heading)+'</strong><small>'+esc(sub)+(o.a.some(x=>x.stale||x.conflict)?' · Check data':'')+'</small></span></button></td>'+Object.keys(cols).map(k=>'<td class="col-'+k+'">'+cell(o,k)+(k==='views'?'<div class="meter"><span style="width:'+100*o.views/max+'%"></span></div>':'')+'</td>').join('')+'<td>'+ico('right')+'</td></tr>'
+  return '<tr data-index="'+i+'"><td><button class="entry">'+(single?cover(p):'<span class="rank">'+String(i+1).padStart(2,'0')+'</span>')+'<span><strong>'+esc(heading)+'</strong><small>'+esc(sub)+(o.a.some(x=>x.stale||x.conflict)?' · Check data':'')+'</small></span></button></td>'+Object.keys(cols).map(k=>'<td class="col-'+k+'">'+cell(o,k)+(k==='views'?delta(o.a,k):'')+(k==='views'?'<div class="meter"><span style="width:'+100*o.views/max+'%"></span></div>':'')+'</td>').join('')+'<td>'+ico('right')+'</td></tr>'
  }).join('')+'</tbody></table>':'<p class="empty">No matches. Try a different date, device or search.</p>'
  $$('[data-key]').forEach(b=>b.onclick=()=>{dir=sort===b.dataset.key?-dir:-1;sort=b.dataset.key;drawTable()})
  $$('[data-index]').forEach(tr=>tr.onclick=()=>{
@@ -104,15 +116,15 @@ function dialog(content){
  $('#close').onclick=()=>el.close()
  el.showModal()
  el.scrollTop=0
- el.onclick=e=>{if(e.target===el&&e.offsetX<0)el.close()}
+ el.onclick=e=>{const r=el.getBoundingClientRect();if(e.target===el&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))el.close()}
 }
 function showPost(p){
  const m=[['Views',num(p.views)],['Likes',num(p.likes)],['Saves',num(p.saves)],['Comments',num(p.comments)],['Shares',num(p.shares)],['Engagement',pct(rate([p]))]]
- dialog('<div class="detailhead">'+phoneTag(p.phone)+' · '+date(p.at,true)+' UTC</div><h2>'+esc(title(p))+'</h2><p>@'+esc(p.handle)+' · '+esc(fmt(p.format))+'</p><div class="detailbody">'+(p.cover?cover(p):'')+'<div>'+m.map(([label,n])=>'<div><small>'+label+'</small><strong>'+n+'</strong></div>').join('')+'</div></div><p>'+source(p)+' · '+date(p.observed,true)+' UTC</p><a class="cta" target="_blank" rel="noopener noreferrer" href="https://www.tiktok.com/@'+encodeURIComponent(p.handle)+'/photo/'+p.id+'">See original on TikTok '+ico('up')+'</a>')
+ dialog('<div class="detailhead">'+phoneTag(p.phone)+' · '+date(p.at,true)+' UTC</div><h2>'+esc(title(p))+'</h2><p>@'+esc(p.handle)+' · '+esc(fmt(p.format))+'</p><div class="detailbody">'+(p.cover?cover(p):'')+'<div>'+m.map(([label,n])=>'<div><small>'+label+'</small><strong>'+n+'</strong></div>').join('')+'</div></div><p>'+source(p)+' · '+date(p.observed,true)+' UTC</p>'+ (Object.keys(p.carried??{}).length?'<p>Older counts · '+Object.entries(p.carried).map(([k,t])=>esc(k)+' '+date(t,true)).join(', ')+' UTC</p>':'')+'<a class="cta" target="_blank" rel="noopener noreferrer" href="https://www.tiktok.com/@'+encodeURIComponent(p.handle)+'/photo/'+p.id+'">See original on TikTok '+ico('up')+'</a>')
 }
 function about(){
  const r=data.rows
- dialog('<h2>About the data</h2><p>Tracking began December 10, 2026. Only posts matched to a phone run by TikTok ID or a unique publication time within ten minutes count. Older account traffic stays out.</p><h3>Coverage</h3><p>'+r.length+' of '+data.expected+' logged posts matched. '+r.filter(p=>p.via==='both'&&!p.stale).length+' appeared in both Monid feeds on the last check. '+r.filter(p=>p.stale).length+' use older readings. '+r.filter(p=>p.conflict).length+' have a counter discrepancy.</p><p>We check all accounts through Crawl4AI and cross-check recent posts through SFT. Both run on Monid. Each TikTok ID counts once. We prefer the full feed. If a post disappears, we keep its previous reading and mark it. Missing saves stay blank.</p><h3>Reading the chart</h3><p>The blue line adds current totals in order of publication. It shows how much each release contributed to the current total, not when views arrived. In the per-post chart, each bar is one post, ordered by publication time in UTC. Select a bar to inspect it. Date filters select posts by publication date. Counts are cumulative as of the latest reading, so older posts have had more time to grow.</p><p>Engagement is likes, comments and shares divided by views. Median is the middle post by views. Views are plays, not unique viewers. Device share is each phone’s fraction of views.</p><h3>App activity</h3><p>PostHog counts distinct people who started production onboarding and later reached a paywall. RevenueCat reports app-wide revenue when available. These numbers include every acquisition channel. Revenue is after refunds, before fees and taxes. The latest day is provisional.</p>')
+ dialog('<h2>About the data</h2><p>Tracking began December 10, 2026. Only posts matched to a phone run by TikTok ID or a unique publication time within ten minutes count. Older account traffic stays out.</p><h3>Coverage</h3><p>'+r.length+' of '+data.expected+' logged posts matched. '+r.filter(p=>p.via==='both'&&!p.stale).length+' appeared in both Monid feeds on the last check. '+r.filter(p=>p.stale).length+' use older readings. '+r.filter(p=>p.conflict).length+' have a counter discrepancy.</p><p>Hourly checks use Crawl4AI for up to 100 posts per account. SFT cross-checks recent posts every other hour and when a check misses a post. Both run on Monid. Each TikTok ID counts once. We prefer the full feed. If a post disappears, we keep its previous reading and mark it. Older counters are flagged. Unknown values stay blank. Changes compare the same posts against the previous complete reading. A change is hidden if a comparable reading is missing.</p><h3>Reading the chart</h3><p>The blue line adds current totals in order of publication. It shows how much each release contributed to the current total, not when views arrived. In the per-post chart, each bar is one post, ordered by publication time in UTC. Select a bar to inspect it. Date filters select posts by publication date. Counts are cumulative as of the latest reading, so older posts have had more time to grow.</p><p>Engagement is likes, comments and shares divided by views. Median is the middle post by views. Views are plays, not unique viewers. Device share is each phone’s fraction of views.</p><h3>App activity</h3><p>PostHog counts distinct people who started production onboarding and later reached a paywall. RevenueCat reports app-wide revenue when available. These numbers include every acquisition channel. Revenue is after refunds, before fees and taxes. The latest day is provisional.</p>')
 }
 function outcomes(){
  const {onboarding:a,revenue:r}=data.app
@@ -123,7 +135,7 @@ function toast(text){
 }
 async function fetchData(){
  try{
-  const r=await fetch('data.json',{cache:'no-store'})
+  const r=await fetch('data.json?v='+Math.floor(Date.now()/60000),{cache:'no-store'})
   if(!r.ok)throw Error()
   const next=await r.json(),last=data?.asOf
   if(!Array.isArray(next.rows)||!next.rows.length)throw Error()
@@ -133,7 +145,10 @@ async function fetchData(){
 }
 $('#method').onclick=$('#info').onclick=about
 $$('.controls select').forEach(el=>el.onchange=()=>{setTab('Posts');render()})
-$('#refresh').onclick=fetchData
+$('#refresh').onclick=()=>{
+ dialog('<h2>Refresh data</h2><p>GitHub checks TikTok every hour. The last public snapshot is from '+(data?date(data.asOf,true)+' UTC':'an unknown time')+'.</p><button class="cta" id="reload">Load latest snapshot '+ico('refresh')+'</button><h3>Owner controls</h3><p>To request a fresh check, sign in to GitHub and select Run workflow on main. Only maintainers can start a paid refresh.</p><a class="cta" target="_blank" rel="noopener noreferrer" href="https://github.com/JaafarHady/farm-stats/actions/workflows/refresh.yml">Run on GitHub '+ico('up')+'</a>')
+ $('#reload').onclick=()=>{$('#detail').close();fetchData()}
+}
 $('#search').oninput=()=>{limit=8;drawTable()}
 $$('[data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab))
 $('#export').onclick=()=>{
@@ -195,7 +210,7 @@ function highlights(){
  const k=metricKey
  const groups=group(scope,'handle').sort((a,b)=>value(b[1],k)-value(a[1],k))
  const best=groups.length?value(groups[0][1],k)||1:1
- $('#leaderrows').innerHTML=groups.slice(0,6).map(([h,r])=>'<button data-handle="'+esc(h)+'"><div><span class="initial">'+esc(h.slice(0,2).toUpperCase())+'</span>@'+esc(h)+'<strong>'+display(r,k)+'</strong><small>'+plural(r.length,'post')+'</small></div><div class="rail"><span style="width:'+value(r,k)/best*100+'%"></span></div></button>').join('')||'<p>No accounts in this selection.</p>'
+ $('#leaderrows').innerHTML=groups.slice(0,6).map(([h,r])=>'<button data-handle="'+esc(h)+'"><div><span class="initial">'+esc(h.slice(0,2).toUpperCase())+'</span>@'+esc(h)+'<strong>'+display(r,k)+delta(r,k)+'</strong><small>'+plural(r.length,'post')+'</small></div><div class="rail"><span style="width:'+value(r,k)/best*100+'%"></span></div></button>').join('')||'<p>No accounts in this selection.</p>'
  $$('[data-handle]').forEach(b=>b.onclick=()=>{$('#account').value=b.dataset.handle;setTab('Posts');render()})
  const phones=['BRAVO','CHARLIE']
  const stats=phones.map(h=>scope.filter(x=>x.phone===h))
@@ -218,5 +233,6 @@ function highlights(){
  $('#showall').onclick=()=>{setTab('Posts');sort=rank;drawTable()}
 }
 $('#chartMode').onchange=render
+$$('.navlinks a').forEach(a=>a.onclick=()=>{$$('.navlinks a').forEach(x=>x.classList.toggle('active',x===a))})
 addEventListener('resize',()=>{if(data)drawChart()})
 fetchData()

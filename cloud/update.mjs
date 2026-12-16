@@ -47,7 +47,6 @@ async function refresh(handle){
 try{
  if(!process.env.MONID_API_KEY)throw Error('No Monid credential')
  await cli(['keys','add','--label','dashboard','--key',process.env.MONID_API_KEY,'--json'])
- await cli(['keys','activate','--label','dashboard','--json'])
  const queue=[...handles]
  await Promise.all(Array.from({length:3},async()=>{while(queue.length)await refresh(queue.shift())}))
 }finally{fs.rmSync(dir,{force:true,recursive:true})}
