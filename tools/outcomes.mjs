@@ -48,7 +48,18 @@ function revenue() {
     chart.end_date * 1000 !== Date.parse(end)
   )
     throw Error('Unexpected revenue response')
-  write(path.join(dataDir, 'revenue.json'), { at: new Date(), start, end, usd })
+  const rows = chart.values
+    .filter((x) => x.measure === 0)
+    .map((x) => [new Date(x.cohort * 1000).toISOString().slice(0, 10), x.value])
+  if (
+    chart.measures[0].display_name !== 'Revenue' ||
+    rows.length !== (Date.parse(end) - Date.parse(start)) / 86400000 + 1 ||
+    rows.some(
+      ([d, n], i) => !Number.isFinite(n) || Date.parse(d) !== Date.parse(start) + 86400000 * i,
+    )
+  )
+    throw Error('Incomplete daily revenue')
+  write(path.join(dataDir, 'revenue.json'), { at: new Date(), start, end, usd, rows })
   console.log('RevenueCat', start, end, usd, 'USD')
 }
 function saveCohorts(rows) {

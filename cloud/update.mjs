@@ -1,3 +1,4 @@
+import { appSeries, samples } from './series.mjs'
 // Only refresh IDs verified by the farm ledger. Never include raw API responses.
 import { normalize, reconcile } from './readings.mjs'
 import { execFile } from 'node:child_process'
@@ -42,7 +43,8 @@ async function refresh(handle) {
     JSON.stringify({ account: handle, limit: 100 }),
   ])
   const prior = old.filter((p) => p.handle === handle)
-  const needCheck = cross || prior.some((p) => !primary.some((x) => x.id === p.id && x.views >= p.views))
+  const needCheck =
+    cross || prior.some((p) => !primary.some((x) => x.id === p.id && x.views >= p.views))
   const secondary = needCheck
     ? await read('sft', ['-e', '/free/tiktok/videos', '-i', JSON.stringify({ handle })])
     : []
@@ -59,6 +61,7 @@ async function refresh(handle) {
     const { views, likes, saves, comments, shares, observed, via, conflict, carried } = m
     next.set(p.id, {
       ...p,
+      series: samples({ ...p, observed, views }, p.series),
       views,
       likes,
       saves,
@@ -92,19 +95,13 @@ data.baseline = data.asOf
 data.asOf = Math.max(...data.rows.map((p) => p.observed))
 data.full = full
 data.accounts = handles.length
-if (fs.existsSync('.rise/revenue.json')) {
-  const { usd, at } = json('.rise/revenue.json')
-  if (Number.isFinite(usd)) data.app.revenue = { usd, at: Date.parse(at) }
-}
-if (fs.existsSync('.rise/posthog.json')) {
-  const { rows, at } = json('.rise/posthog.json'),
-    a = rows.filter(([d]) => d >= data.from)
-  data.app.onboarding = {
-    starts: a.reduce((s, r) => s + r[1], 0),
-    reached: a.reduce((s, r) => s + r[2], 0),
-    at: Date.parse(at),
-  }
-}
+Object.assign(
+  data.app,
+  appSeries(
+    (key) => (fs.existsSync('.rise/' + key + '.json') ? json('.rise/' + key + '.json') : null),
+    data.from,
+  ),
+)
 const stale = data.rows.filter((p) => p.stale).length
 console.log(
   'Full feeds',

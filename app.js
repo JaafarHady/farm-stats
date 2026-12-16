@@ -1,963 +1,653 @@
-const $ = (q) => document.querySelector(q),
-  $$ = (q) => [...document.querySelectorAll(q)]
+'use strict'
+const $ = (s) => document.querySelector(s)
 const icons = {
-  app: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
-  trend: 'M3 16 10 9l4 4 7-9M5 19v2m5-6v6m5-4v4m5-10v10',
-  layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
-  users: 'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21v-2q0-5 8-5t8 5v2M17 4q6 4 0 8m2 3q3 1 3 6',
-  info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v5m0-9v.3',
-  calendar: 'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4',
+  refresh: 'M20 10a8 8 0 1 0-.7 6M20 4v6h-6',
+  calendar:
+    'M4 5h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM7 3v4m10-4v4M3 10h18',
   down: 'm6 9 6 6 6-6',
-  refresh: 'M20 11a8 8 0 1 0-2 6M20 5v6h-6',
-  phone: 'M8 2h8q3 0 3 3v14q0 3-3 3H8q-3 0-3-3V5q0-3 3-3M10 18h4',
-  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
-  download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
-  up: 'M6 18 18 6M6 6h12v12',
-  x: 'M6 6l12 12M6 18 18 6',
+  left: 'm15 6-6 6 6 6',
   right: 'm9 6 6 6-6 6',
-  view: 'M2 12Q12-3 22 12 12 27 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
-  heart: 'M12 21 3 12C-2 4 8 0 12 7c4-7 14-3 9 5Z',
-  save: 'M5 3h14v18l-7-5-7 5z',
-  share: 'M3 19q0-12 11-12V3l8 8-8 7v-4Q7 13 3 19Z',
+  close: 'm6 6 12 12M6 18 18 6',
+  views: 'M2 12Q12-3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  downloads: 'M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4',
+  revenue: 'M12 2v20m5-15c-1-4-10-4-10 1s10 3 10 8-9 5-11 1',
 }
-const ico = (k) =>
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="' +
+const icon = (k) =>
+  '<svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85" viewBox="0 0 24 24"><path d="' +
   icons[k] +
   '"/></svg>'
-$$('[data-icon]').forEach((e) => (e.outerHTML = ico(e.dataset.icon)))
-const esc = (s) =>
-  String(s ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-const num = (n) => (n == null ? '—' : n.toLocaleString('en-US', { maximumFractionDigits: 1 }))
-const pct = (n) => (n == null ? '—' : (100 * n).toFixed(1) + '%')
-const day = (t) => new Date(t).toISOString().slice(0, 10)
-const date = (t, time = false) =>
-  new Date(t).toLocaleString('en-US', {
-    timeZone: 'UTC',
-    month: 'short',
-    day: 'numeric',
-    ...(time ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } : {}),
-  })
-const pretty = (s) => s[0].toUpperCase() + s.slice(1).toLowerCase().replaceAll('-', ' ')
-const fmt = (s) =>
-  ({
-    'not-to-do-pro-tip': 'Pro tip',
-    'roast-study': 'Roast + study',
-    'healthy-snack-inspo': 'Snack inspo',
-    'habit-grid': 'Habit grid',
-  })[s] || pretty(s)
-const sum = (a, k) => a.reduce((s, p) => s + (p[k] ?? 0), 0)
-const metric = (a, k) => (a.length && a.every((p) => p[k] != null) ? sum(a, k) : null)
-const med = (a) => {
-  const v = a.map((p) => p.views).sort((a, b) => a - b)
-  return v.length ? (v[Math.floor(v.length / 2)] + v[Math.ceil(v.length / 2) - 1]) / 2 : null
+document.querySelectorAll('i[data-icon]').forEach((el) => (el.innerHTML = icon(el.dataset.icon)))
+const H = 3600000,
+  D = 24 * H,
+  day = (t) => Math.floor(t / D) * D,
+  iso = (t) => new Date(t).toISOString().slice(0, 10)
+const fmt = (t, opts) => new Date(t).toLocaleString('en-US', { timeZone: 'UTC', ...opts })
+const md = (t) => fmt(t, { month: 'short', day: 'numeric' })
+const hm = (t) => fmt(t, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const stamp = (t) => md(t) + ', ' + new Date(t).getUTCFullYear() + ' · ' + hm(t) + ' UTC'
+const num = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
+const compact = (n) => n.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 })
+const amount = (k, v) =>
+  v == null
+    ? '—'
+    : k === 'revenue'
+      ? v.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+      : num(v)
+const labels = { views: 'Views', downloads: 'Downloads', revenue: 'Revenue' }
+const palette = {
+  views: ['#2064ef', '#eff5ff'],
+  downloads: ['#7645d6', '#f5f0ff'],
+  revenue: ['#038561', '#eaf9f4'],
 }
-const rate = (a) =>
-  sum(a, 'views') && a.every((p) => [p.likes, p.comments, p.shares].every((x) => x != null))
-    ? (sum(a, 'likes') + sum(a, 'comments') + sum(a, 'shares')) / sum(a, 'views')
-    : null
-const group = (a, k) => {
-  const groups = new Map()
-  for (const item of a) {
-    if (!groups.has(item[k])) groups.set(item[k], [])
-    groups.get(item[k]).push(item)
-  }
-  return [...groups]
+const presets = {
+  all: 'No date range override',
+  today: 'Today',
+  yesterday: 'Yesterday',
+  hour: 'Last hour',
+  day: 'Last 24 hours',
+  d7: 'Last 7 days',
+  d14: 'Last 14 days',
+  d30: 'Last 30 days',
+  d90: 'Last 90 days',
+  d180: 'Last 180 days',
+  week: 'Last week',
 }
-const phoneTag = (p) => '<span class="phone ' + p + '"><b></b>' + pretty(p) + '</span>'
 let data,
-  tab = 'Posts',
-  sort = 'views',
-  dir = -1,
-  limit = 8,
-  filter = null,
-  csv = [],
-  metricKey = 'views'
-let current = [],
-  scope = []
-const keys = {
-  views: ['Views', 'view'],
-  likes: ['Likes', 'heart'],
-  saves: ['Saves', 'save'],
-  comments: ['Comments', 'heart'],
-  shares: ['Shares', 'share'],
-  rate: ['Engagement', 'trend'],
-  count: ['Posts', 'layers'],
+  choice = 'all',
+  metric = 'views',
+  mode = 'total',
+  start,
+  end,
+  selection,
+  points,
+  ranked,
+  post,
+  index,
+  focusPoint
+let customStart, customEnd
+const menu = $('#menu')
+$('#presets').innerHTML = Object.entries(presets)
+  .map(([k, v]) => '<button data-choice="' + k + '">' + v + '</button>')
+  .join('')
+function showMenu(open) {
+  menu.hidden = !open
+  $('#dates').setAttribute('aria-expanded', open)
+  if (open)
+    menu
+      .querySelectorAll('button')
+      .forEach((b) => b.setAttribute('aria-current', b.dataset.choice === choice))
 }
-function delta(a, k) {
-  if (!a.length || k === 'count' || a.some((p) => !p.prior || p.stale || p.conflict)) return ''
-  const prior = value(
-      a.map((p) => p.prior),
-      k,
-    ),
-    now = value(a, k)
-  if (prior == null || now == null) return ''
-  const diff = now - prior
-  if (Math.abs(diff) < (k === 'rate' ? 0.00005 : 0.00001)) return ''
-  const text = k === 'rate' ? (Math.abs(diff) * 100).toFixed(2) + ' pt' : num(Math.abs(diff))
-  return (
-    '<em class="' +
-    (diff > 0 ? 'positive' : 'negative') +
-    '" title="Change since previous check">' +
-    (diff > 0 ? '+' : '−') +
-    text +
-    '</em>'
-  )
+$('#dates').onclick = () => showMenu(menu.hidden)
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.picker')) showMenu(false)
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !menu.hidden) {
+    showMenu(false)
+    $('#dates').focus()
+  }
+  if ($('#viewer').open && ['ArrowLeft', 'ArrowRight'].includes(e.key))
+    move(e.key === 'ArrowRight' ? 1 : -1)
+})
+menu.onclick = (e) => {
+  const key = e.target.dataset.choice
+  if (!key) return
+  showMenu(false)
+  if (key === 'since' || key === 'fixed') {
+    const fixed = key === 'fixed'
+    $('#custom h2').textContent = fixed ? 'Custom fixed date range' : 'From date until now'
+    $('#endLabel').hidden = !fixed
+    $('#from').max = $('#through').max = iso(Date.now())
+    $('#from').value = iso(start)
+    $('#through').value = iso(end - 1)
+    $('#through').required = fixed
+    $('#through').disabled = !fixed
+    $('#from').oninput = () => ($('#through').min = $('#from').value)
+    $('#from').oninput()
+    $('#custom').showModal()
+  } else {
+    choice = key
+    render()
+  }
 }
-const source = (p) =>
-  p.conflict
-    ? 'Counters differ'
-    : p.stale
-      ? 'Last known'
-      : p.via === 'both'
-        ? 'Both providers'
-        : p.via === 'sft'
-          ? 'Free provider only'
-          : 'Full provider only'
-const cover = (p) =>
-  p.cover
-    ? '<img loading="lazy" alt="" src="' + p.id + '.webp">'
-    : '<div class="placeholder">' + ico('phone') + '</div>'
-const title = (p) => p.hook || fmt(p.format)
+$('#custom form').onsubmit = (e) => {
+  e.preventDefault()
+  customStart = $('#from').valueAsNumber
+  customEnd = $('#through').valueAsNumber + D
+  choice = $('#endLabel').hidden ? 'since' : 'fixed'
+  $('#custom').close()
+  render()
+}
+function period() {
+  const now = Date.now() + 1,
+    today = day(now),
+    mon = today - ((new Date(today).getUTCDay() + 6) % 7) * D
+  const ranges = {
+    all: [Date.parse(data.from), now],
+    today: [today, now],
+    yesterday: [today - D, today],
+    hour: [now - H, now],
+    day: [now - D, now],
+    week: [mon - 7 * D, mon],
+    since: [customStart, now],
+    fixed: [customStart, Math.min(customEnd, now)],
+  }
+  const [lo, hi] = ranges[choice] || [today - (Number(choice.slice(1)) - 1) * D, now]
+  start = Math.max(Date.parse(data.from), lo)
+  end = hi
+  const title =
+    choice === 'all'
+      ? 'All time'
+      : presets[choice] || (choice === 'since' ? 'Since ' + md(lo) : md(lo) + ' – ' + md(hi - 1))
+  $('#period').textContent = title
+  $('#dates').title = iso(lo) + ' — ' + iso(hi - 1) + ' UTC'
+  $('#interval').textContent =
+    end <= start
+      ? 'Before tracking'
+      : choice === 'hour'
+        ? hm(start) + ' – ' + hm(end) + ' UTC'
+        : day(start) === day(end - 1)
+          ? md(start) + ' · UTC'
+          : md(start) + ' – ' + md(end - 1) + ' · UTC'
+}
+// Each delta belongs to the interval when we first observed it. Never
+// distribute a late check across hours or days without a measurement.
+function summarize() {
+  const unit = choice === 'hour' ? 5 * 60000 : end - start <= 2 * D ? H : D
+  points = []
+  const base = Math.floor(start / unit) * unit
+  for (let t = base; t < end; t += unit)
+    points.push({ t, until: Math.min(end, t + unit), views: null, posts: 0 })
+  ranked = []
+  let sum = 0,
+    observed = false
+  for (const p of data.rows) {
+    if (p.at >= end || end <= start) continue
+    if (p.at >= start) points[Math.floor((p.at - base) / unit)].posts++
+    let previous = 0,
+      delta = 0,
+      measured = false
+    for (const [t, v] of p.series) {
+      if (t >= end) break
+      if (t >= start) {
+        const bucket = points[Math.floor((t - base) / unit)]
+        bucket.views = (bucket.views ?? 0) + v - previous
+        delta += v - previous
+        measured = true
+      }
+      previous = v
+    }
+    if (measured) {
+      sum += delta
+      observed = true
+    }
+    if (measured || p.at >= start) ranked.push({ ...p, gain: measured ? delta : null })
+  }
+  selection = { views: observed ? sum : null }
+  for (const key of ['downloads', 'revenue', 'posthog']) {
+    const app = data.app[key]
+    const days = new Map(app?.rows ?? [])
+    let total = null,
+      last,
+      missing = 0
+    if (app && start % D === 0 && (end % D === 0 || end >= Date.now() - 10000)) {
+      for (let t = start; t < end; t += D) {
+        const v = days.get(iso(t)) ?? (key === 'posthog' && t <= app.at ? 0 : null)
+        if (unit === D) points[(t - start) / D][key] = v
+        if (v == null) {
+          missing++
+          continue
+        }
+        total = (total ?? 0) + v
+        last = t
+      }
+    }
+    selection[key] = total
+    selection[key + 'Note'] = !app
+      ? 'Pending'
+      : start % D !== 0
+        ? 'Daily only'
+        : total === null
+          ? 'No report'
+          : missing
+            ? day(end - 1) - last === missing * D
+              ? 'Through ' + md(last)
+              : 'Partial'
+            : ''
+  }
+  selection.unit = unit
+  const totals = {}
+  for (const b of points)
+    for (const k of Object.keys(labels)) {
+      if (b[k] != null) totals[k] = (totals[k] ?? 0) + b[k]
+      b[k + 'Total'] = b[k] != null ? totals[k] : null
+    }
+}
 function render() {
-  const days = +$('#period').value,
-    today = Date.parse(day(Date.now())),
-    start = days === -1 ? today - 86400000 : days ? today - (days - 1) * 86400000 : 0
-  scope = data.rows.filter(
-    (p) =>
-      p.at >= start && (days !== -1 || p.at < today) &&
-      ['device', 'account', 'format'].every(
-        (id, i) => !$('#' + id).value || $('#' + id).value === p[['phone', 'handle', 'format'][i]],
-      ),
-  )
-  const ago = Date.now() - data.asOf
-  $('#fresh').textContent =
-    (ago > 10800000 ? 'Snapshot · ' : 'Updated ') + date(data.asOf, true) + ' UTC'
-  $('.dot').classList.toggle('old', ago > 10800000)
-  $('#summary').textContent = scope.length
-    ? plural(group(scope, 'phone').length, 'iPhone') +
-      ' · ' +
-      plural(group(scope, 'handle').length, 'TikTok account') +
-      ' · ' +
-      plural(scope.length, 'published post')
-    : 'No tracked posts published in this period.'
-  const stale = scope.filter((p) => p.stale || p.conflict).length,
-    missing = data.expected - data.rows.length
-  const older = scope.filter((p) => Object.keys(p.carried ?? {}).length).length
-  const warnings = [
-    older ? plural(older, 'post') + ' with older individual counters' : '',
-    data.full < data.accounts
-      ? 'Full feeds available for ' + data.full + ' of ' + data.accounts + ' accounts'
-      : '',
-    missing ? missing + ' logged posts awaiting a match' : '',
-    stale ? stale + ' posts with older or conflicting counts' : '',
-    ago > 10800000 ? 'Last snapshot is over 3 hours old' : '',
-  ].filter(Boolean)
-  $('#warning').hidden = !warnings.length
-  $('#warning').textContent = warnings.join(' · ')
-  $('#kpis').innerHTML = Object.entries(keys)
-    .map(
-      ([k, [label, icon]]) =>
-        '<button data-metric="' +
+  if (!data) return
+  period()
+  summarize()
+  if (!menu.hidden) showMenu(false)
+  $('#metrics').innerHTML = Object.entries(labels)
+    .map(([k, label]) => {
+      const note =
+        selection[k + 'Note'] ||
+        (k === 'views' && data.rows.some((p) => p.stale || p.conflict) ? 'Partial' : '')
+      const [color, tint] = palette[k]
+      return (
+        '<button class="metric" data-key="' +
         k +
         '" aria-pressed="' +
-        (k === metricKey) +
-        '"><small>' +
+        (k === metric) +
+        '" style="--accent:' +
+        color +
+        ';--tone:' +
+        tint +
+        '"><span><i>' +
+        icon(k) +
+        '</i>' +
         label +
-        '</small><strong>' +
-        display(scope, k) +
-        delta(scope, k) +
-        '</strong></button>',
-    )
-    .join('')
-  $$('[data-metric]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        metricKey = b.dataset.metric
-        render()
-      }),
-  )
-  drawChart()
-  highlights()
-  drawTable()
-}
-function drawChart() {
-  const k = metricKey
-  const c = $('#chart')
-  $('#summary').title = 'Posts by publication date in UTC'
-  $('#comparison').textContent = data.baseline
-    ? 'Changes since ' + date(data.baseline, true) + ' UTC'
-    : ''
-  const mode = $('#chartMode').value
-  c.classList.toggle('curve', mode === 'curve')
-  const figures = $('#figures')
-  figures.innerHTML =
-    '<div><small>' +
-    keys[k][0] +
-    '</small><strong>' +
-    display(scope, k) +
-    '</strong></div><div><small>Median views</small><strong>' +
-    num(med(scope)) +
-    '</strong></div><div><small>Posts at 1K+</small><strong>' +
-    scope.filter((p) => p.views >= 1000).length +
-    ' / ' +
-    scope.length +
-    '</strong></div>'
-  if (mode === 'curve') return curve(k)
-
-  const max = Math.max(...scope.map((p) => value([p], k) || 0), 0) || 1
-  const top = ceiling(max),
-    gap = top / 4
-  const a = scope.slice(-70)
-  $('#chart').innerHTML = a.length
-    ? '<div class="grid">' +
-      [4, 3, 2, 1, 0].map((i) => '<div><span>' + tick(gap * i, k) + '</span></div>').join('') +
-      '</div><div class="bars">' +
-      a
-        .map(
-          (p) =>
-            '<button class="bar ' +
-            p.phone +
-            '" data-id="' +
-            p.id +
-            '" aria-label="@' +
-            esc(p.handle) +
-            ' ' +
-            display([p], k) +
-            ' ' +
-            k +
-            '"><span style="height:' +
-            (value([p], k) == null ? 0 : (value([p], k) * 100) / top) +
-            '%"></span></button>',
-        )
-        .join('') +
-      '</div><div class="dates">' +
-      group(
-        a.map((p) => ({ ...p, day: day(p.at) })),
-        'day',
-      )
-        .map(
-          ([d, g]) =>
-            '<span style="flex:' +
-            g.length +
-            '">' +
-            (g.length / a.length > 0.1 || a.length < 6 ? date(d) : '') +
-            '</span>',
-        )
-        .join('') +
-      '</div>'
-    : '<p>No posts in this window</p>'
-  $('#chart-caption').innerHTML =
-    phoneTag('BRAVO') +
-    phoneTag('CHARLIE') +
-    '<span>' +
-    keys[k][0] +
-    ' by post · ' +
-    (a.length < scope.length ? 'latest 70' : 'oldest first') +
-    '</span>'
-  $$('.bar').forEach((b) => {
-    const p = a.find((x) => x.id === b.dataset.id)
-    b.onfocus = b.onmouseenter = () => {
-      const r = b.getBoundingClientRect(),
-        t = $('#tip')
-      t.innerHTML =
-        '<strong>@' +
-        esc(p.handle) +
-        '</strong><br>' +
-        date(p.at, true) +
-        ' UTC<br>' +
-        display([p], k) +
-        ' ' +
-        k
-      t.style.left = Math.min(innerWidth - 190, Math.max(8, r.left - 72)) + 'px'
-      t.style.top = Math.max(6, r.top - 76) + 'px'
-      t.hidden = false
-    }
-    b.onblur = b.onmouseleave = () => ($('#tip').hidden = true)
-    b.onclick = () => showPost(p)
-  })
-}
-function setTab(name) {
-  tab = name
-  filter = null
-  limit = 8
-  dir = -1
-  sort = 'views'
-  $('#search').value = ''
-  drawTable()
-}
-function drawTable() {
-  $$('#tabs button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab))
-  const q = $('#search').value.toLowerCase().trim().replace(/^@/, '')
-  current = scope.filter(
-    (p) =>
-      (!$('#device').value || p.phone === $('#device').value) &&
-      (!filter || p[filter.key] === filter.val) &&
-      [p.handle, title(p), fmt(p.format)].some((x) => x.toLowerCase().includes(q)),
-  )
-  $('#filter').innerHTML = filter
-    ? '<button id="reset">' +
-      esc(filter.key === 'format' ? fmt(filter.val) : '@' + filter.val) +
-      ' ' +
-      ico('x') +
-      '</button>'
-    : ''
-  if (filter)
-    $('#reset').onclick = () => {
-      filter = null
-      drawTable()
-    }
-  const single = tab === 'Posts',
-    key = tab === 'Accounts' ? 'handle' : 'format'
-  const items = (single ? current.map((p) => [p.id, [p]]) : group(current, key)).map(([name, a]) => ({
-    name,
-    a,
-    views: sum(a, 'views'),
-    median: med(a),
-    count: a.length,
-    likes: metric(a, 'likes'),
-    saves: metric(a, 'saves'),
-    comments: metric(a, 'comments'),
-    shares: metric(a, 'shares'),
-    rate: rate(a),
-    at: Math.max(...a.map((p) => p.at)),
-  }))
-  items.sort((x, y) => (x[sort] == null ? 1 : y[sort] == null ? -1 : dir * (x[sort] - y[sort])))
-  $('#resultcount').textContent = items.length
-  const cols = single
-    ? {
-        at: 'Posted',
-        views: 'Views',
-        likes: 'Likes',
-        saves: 'Saves',
-        comments: 'Comments',
-        shares: 'Shares',
-        rate: 'Eng. rate',
-      }
-    : {
-        count: 'Posts',
-        views: 'Views',
-        median: 'Median',
-        likes: 'Likes',
-        saves: 'Saves',
-        rate: 'Eng. rate',
-      }
-  const max = Math.max(1, ...items.map((x) => x.views))
-  const cell = (o, k) => (k === 'rate' ? pct(o[k]) : k === 'at' ? date(o[k]) : num(o[k]))
-  csv = [
-    ['Group', 'Account', 'Format', 'Phone', 'TikTok ID', ...Object.values(cols)],
-    ...items.map((o) => [
-      single ? title(o.a[0]) : o.name,
-      single ? o.a[0].handle : '',
-      single ? fmt(o.a[0].format) : '',
-      single ? o.a[0].phone : '',
-      single ? o.name : '',
-      ...Object.keys(cols).map((k) =>
-        k === 'at' ? new Date(o[k]).toISOString() : k === 'rate' ? pct(o.rate) : o[k],
-      ),
-    ]),
-  ]
-  $('#table').innerHTML = items.length
-    ? '<table><thead><tr><th>' +
-      tab.slice(0, -1) +
-      '</th>' +
-      Object.entries(cols)
-        .map(
-          ([k, v]) =>
-            '<th class="col-' +
-            k +
-            '"><button data-key="' +
-            k +
-            '">' +
-            v +
-            (sort === k ? (dir < 0 ? ' ↓' : ' ↑') : '') +
-            '</button></th>',
-        )
-        .join('') +
-      '<th></th></tr></thead><tbody>' +
-      items
-        .slice(0, limit)
-        .map((o, i) => {
-          const p = o.a[0]
-          const heading = single ? title(p) : key === 'format' ? fmt(o.name) : '@' + o.name
-          const sub = single
-            ? '@' + p.handle + ' · ' + fmt(p.format)
-            : key === 'handle'
-              ? pretty(p.phone)
-              : plural(group(o.a, 'handle').length, 'account')
-          return (
-            '<tr data-index="' +
-            i +
-            '"><td><button class="entry">' +
-            (single ? cover(p) : '<span class="rank">' + String(i + 1).padStart(2, '0') + '</span>') +
-            '<span><strong>' +
-            esc(heading) +
-            '</strong><small>' +
-            esc(sub) +
-            (o.a.some((x) => x.stale || x.conflict) ? ' · Check data' : '') +
-            '</small></span></button></td>' +
-            Object.keys(cols)
-              .map(
-                (k) =>
-                  '<td class="col-' +
-                  k +
-                  '">' +
-                  cell(o, k) +
-                  (k === 'views' ? delta(o.a, k) : '') +
-                  (k === 'views'
-                    ? '<div class="meter"><span style="width:' +
-                      (100 * o.views) / max +
-                      '%"></span></div>'
-                    : '') +
-                  '</td>',
-              )
-              .join('') +
-            '<td>' +
-            ico('right') +
-            '</td></tr>'
-          )
-        })
-        .join('') +
-      '</tbody></table>'
-    : '<p class="empty">No matches. Try a different date, device or search.</p>'
-  $$('[data-key]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        dir = sort === b.dataset.key ? -dir : -1
-        sort = b.dataset.key
-        drawTable()
-      }),
-  )
-  $$('[data-index]').forEach(
-    (tr) =>
-      (tr.onclick = () => {
-        const o = items[+tr.dataset.index]
-        if (single) return showPost(o.a[0])
-        filter = { key, val: o.name }
-        tab = 'Posts'
-        sort = 'views'
-        dir = -1
-        limit = 8
-        drawTable()
-      }),
-  )
-  $('#more').innerHTML =
-    items.length > limit
-      ? '<button>Show ' +
-        Math.min(10, items.length - limit) +
-        ' more ' +
-        tab.toLowerCase() +
-        ' ' +
-        ico('down') +
+        '</span><strong>' +
+        amount(k, selection[k]) +
+        '</strong>' +
+        (note ? '<small>' + note + '</small>' : '') +
         '</button>'
-      : ''
-  if ($('#more button'))
-    $('#more button').onclick = () => {
-      limit += 10
-      drawTable()
-    }
+      )
+    })
+    .join('')
+  $('#message').hidden = true
+  $('#age').textContent = age()
+  draw()
+  gallery()
 }
-function dialog(content) {
-  $('#tip').hidden = true
-  const el = $('#detail')
-  el.innerHTML = '<button id="close" aria-label="Close">' + ico('x') + '</button>' + content
-  $('#close').onclick = () => el.close()
-  el.showModal()
-  el.scrollTop = 0
-  el.onclick = (e) => {
-    const r = el.getBoundingClientRect()
-    if (
-      e.target === el &&
-      (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
-    )
-      el.close()
-  }
-}
-function showPost(p) {
-  const m = [
-    ['Views', num(p.views)],
-    ['Likes', num(p.likes)],
-    ['Saves', num(p.saves)],
-    ['Comments', num(p.comments)],
-    ['Shares', num(p.shares)],
-    ['Engagement', pct(rate([p]))],
-  ]
-  dialog(
-    '<div class="detailhead">' +
-      phoneTag(p.phone) +
-      ' · ' +
-      date(p.at, true) +
-      ' UTC</div><h2>' +
-      esc(title(p)) +
-      '</h2><p>@' +
-      esc(p.handle) +
-      ' · ' +
-      esc(fmt(p.format)) +
-      '</p><div class="detailbody">' +
-      (p.cover ? cover(p) : '') +
-      '<div>' +
-      m
-        .map(([label, n]) => '<div><small>' + label + '</small><strong>' + n + '</strong></div>')
-        .join('') +
-      '</div></div><p>' +
-      source(p) +
-      ' · ' +
-      date(p.observed, true) +
-      ' UTC</p>' +
-      (Object.keys(p.carried ?? {}).length
-        ? '<p>Older counts · ' +
-          Object.entries(p.carried)
-            .map(([k, t]) => esc(k) + ' ' + date(t, true))
-            .join(', ') +
-          ' UTC</p>'
-        : '') +
-      '<a class="cta" target="_blank" rel="noopener noreferrer" href="https://www.tiktok.com/@' +
-      encodeURIComponent(p.handle) +
-      '/photo/' +
-      p.id +
-      '">See original on TikTok ' +
-      ico('up') +
-      '</a>',
-  )
-}
-function about() {
-  const r = data.rows
-  dialog(
-    '<h2>About the data</h2><p>The first verified phone post went live December 10, 2026 at 13:19 UTC. The ten posts on December 10 and the next eighteen on December 14–15 are counted by their actual publication date. Only posts matched to a phone run by TikTok ID or a unique publication time within ten minutes count. Older account traffic stays out.</p><h3>Coverage</h3><p>' +
-      r.length +
-      ' of ' +
-      data.expected +
-      ' logged posts matched. ' +
-      r.filter((p) => p.via === 'both' && !p.stale).length +
-      ' appeared in both Monid feeds on the last check. ' +
-      r.filter((p) => p.stale).length +
-      ' use older readings. ' +
-      r.filter((p) => p.conflict).length +
-      ' have a counter discrepancy.</p><p>Hourly checks use Crawl4AI for up to 100 posts per account. SFT cross-checks recent posts every other hour and when a check misses a post. Both run on Monid. Each TikTok ID counts once. We prefer the full feed. If a post disappears, we keep its previous reading and mark it. Older counters are flagged. Unknown values stay blank. Changes compare the same posts against the previous complete reading. A change is hidden if a comparable reading is missing.</p><h3>Reading the chart</h3><p>The blue line adds current totals in order of publication. It shows how much each release contributed to the current total, not when views arrived. In the per-post chart, each bar is one post, ordered by publication time in UTC. Select a bar to inspect it. Date filters select posts by publication date. Counts are cumulative as of the latest reading, so older posts have had more time to grow.</p><p>Engagement is likes, comments and shares divided by views. Median is the middle post by views. Views are plays, not unique viewers. Device share is each phone’s fraction of views.</p><h3>App activity</h3><p>PostHog counts distinct people who started production onboarding and later reached a paywall. RevenueCat reports app-wide revenue when available. These numbers include every acquisition channel. Revenue is after refunds, before fees and taxes. The latest day is provisional.</p>',
-  )
-}
-function outcomes() {
-  const { onboarding: a, revenue: r } = data.app
-  $('#outcomes').innerHTML =
-    '<div><h2>App activity</h2><p>All channels since Dec 10, 2026 · independent of the post filters</p></div><article>' +
-    (a
-      ? '<div><small>Started onboarding</small><strong>' +
-        num(a.starts) +
-        '</strong><small>PostHog · ' +
-        date(a.at, true) +
-        ' UTC</small></div><div><small>Reached paywall</small><strong>' +
-        num(a.reached) +
-        '</strong><small>' +
-        pct(a.starts ? a.reached / a.starts : null) +
-        ' of starters</small></div>'
-      : '') +
-    (r
-      ? '<div><small>Revenue · USD</small><strong>$' +
-        r.usd.toFixed(2) +
-        '</strong><small>RevenueCat · ' +
-        date(r.at, true) +
-        ' UTC</small></div>'
-      : '') +
-    '</article>'
-}
-function toast(text) {
-  $('#toast').textContent = text
-  $('#toast').hidden = false
-  setTimeout(() => ($('#toast').hidden = true), 3600)
-}
-async function fetchData(silent = false) {
-  try {
-    const r = await fetch('data.json?v=' + Date.now(), { cache: 'no-store' })
-    if (!r.ok) throw Error()
-    const next = await r.json(),
-      last = data?.asOf
-    if (!Array.isArray(next.rows) || !next.rows.length) throw Error()
-    if (last && next.asOf < last) return
-    data = next
-    configure()
+$('#metrics').onclick = (e) => {
+  const button = e.target.closest('button')
+  if (button) {
+    metric = button.dataset.key
     render()
-    outcomes()
-    if (last && !silent)
-      toast(last === data.asOf ? 'Already showing the latest published snapshot' : 'Snapshot updated')
-  } catch {
-    if (data) toast('Could not refresh. Showing saved readings.')
-    else $('#summary').textContent = 'Could not load data. Please retry.'
   }
 }
-$('#method').onclick = $('#info').onclick = about
-$$('.controls select').forEach(
-  (el) =>
-    (el.onchange = () => {
-      setTab('Posts')
-      render()
-    }),
-)
-$('#refresh').onclick = () => {
-  dialog(
-    '<h2>Refresh data</h2><p>GitHub checks TikTok every hour. The last public snapshot is from ' +
-      (data ? date(data.asOf, true) + ' UTC' : 'an unknown time') +
-      '.</p><button class="cta" id="reload">Load latest snapshot ' +
-      ico('refresh') +
-      '</button><h3>Owner controls</h3><p>To request a fresh check, sign in to GitHub and select Run workflow on main. Only maintainers can start a paid refresh.</p><a class="cta" target="_blank" rel="noopener noreferrer" href="https://github.com/JaafarHady/farm-stats/actions/workflows/refresh.yml">Run on GitHub ' +
-      ico('up') +
-      '</a>',
-  )
-  $('#reload').onclick = () => {
-    $('#detail').close()
-    fetchData()
+$('#mode').onclick = (e) => {
+  if (e.target.dataset.mode) {
+    mode = e.target.dataset.mode
+    draw()
   }
 }
-$('#search').oninput = () => {
-  limit = 8
-  drawTable()
+const plot = $('#plot'),
+  tip = $('#tooltip')
+function hide() {
+  tip.hidden = true
+  $('#cursor')?.setAttribute('visibility', 'hidden')
 }
-$$('[data-tab]').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)))
-$('#export').onclick = () => {
-  const quote = (x) =>
-    '"' +
-    String(x ?? '')
-      .replace(/^[=+@-]/, "'$&")
-      .replaceAll('"', '""') +
-    '"'
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(
-    new Blob([csv.map((row) => row.map(quote).join(',')).join('\r\n')], { type: 'text/csv' }),
-  )
-  link.download = 'farm-' + tab.toLowerCase() + '.csv'
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-}
-const plural = (n, s) => n + ' ' + s + (n === 1 ? '' : 's')
-const value = (a, k) => (k === 'rate' ? rate(a) : k === 'count' ? a.length : metric(a, k))
-const tick = (v, k) => (k === 'rate' ? pct(v) : num(v))
-const display = (a, k) => tick(value(a, k), k)
-const ceiling = (m) => {
-  const step = 10 ** Math.floor(Math.log10((m || 1) / 4))
-  return Math.ceil((m || 1) / 4 / step) * step * 4
-}
-function configure() {
-  for (const [id, k] of [
-    ['account', 'handle'],
-    ['format', 'format'],
-  ]) {
-    const el = $('#' + id),
-      was = el.value
-    el.length = 1
-    group(data.rows, k)
-      .map((x) => x[0])
-      .sort()
-      .forEach((s) => el.add(new Option(k === 'format' ? fmt(s) : '@' + s, s)))
-    el.value = was
-  }
-  const share = new URLSearchParams(location.search)
-  for (const id of ['device', 'format', 'account', 'period', 'chartMode']) {
-    const el = $('#' + id)
-    if ([...el.options].some((x) => x.value === share.get(id))) el.value = share.get(id)
-  }
-  if (Object.hasOwn(keys, share.get('metric'))) metricKey = share.get('metric')
-}
-function curve(k) {
-  const el = $('#chart'),
-    footer = $('#chart-caption')
-  const rows = scope.filter((p) => value([p], k) != null)
-  const points = rows.map((p, i) => ({ p, v: value(rows.slice(0, i + 1), k) }))
-  if (!points.length) {
-    el.innerHTML = '<p>No readings for this selection</p>'
-    footer.innerHTML = ''
+function draw() {
+  if (!selection) return
+  hide()
+  const unit = metric === 'views' ? selection.unit : D
+  $('[data-mode="change"]').textContent = unit === D ? 'Daily' : unit === H ? 'Hourly' : '5 min'
+  document
+    .querySelectorAll('#mode button')
+    .forEach((el) => el.setAttribute('aria-pressed', el.dataset.mode === mode))
+  if (selection[metric] == null) {
+    plot.innerText =
+      end <= start
+        ? 'Tracking started ' + md(Date.parse(data.from)) + ' 2026.'
+        : metric === 'views'
+          ? 'No checks in this range.'
+          : selection[metric + 'Note'] === 'Daily only'
+            ? 'Choose calendar days for ' + labels[metric].toLowerCase() + '.'
+            : metric === 'downloads'
+              ? 'Waiting for Apple’s download report.'
+              : 'No revenue report in this range.'
+    plot.onpointerdown = plot.onpointermove = plot.onkeydown = null
     return
   }
-  const max = ceiling(Math.max(...points.map((o) => o.v)))
-  const width = Math.max(240, el.clientWidth),
-    height = el.clientHeight
-  const px = (i) => ((i + 1) * width) / points.length,
-    py = (v) => height - ((height - 4) * v) / max
-  const line = points.map(({ v }, i) => px(i) + ',' + py(v)).join(' ')
-  el.innerHTML =
-    '<div class="grid">' +
-    [4, 3, 2, 1, 0].map((i) => '<div><span>' + tick((max * i) / 4, k) + '</span></div>').join('') +
-    '</div><svg class="plot" viewBox="0 0 ' +
-    width +
-    ' ' +
-    height +
-    '" preserveAspectRatio="none"><defs><linearGradient id="wash" x2="0" y2="1"><stop stop-color="#2b7aff" stop-opacity=".17"/><stop offset="1" stop-color="#5190fc" stop-opacity=".015"/></linearGradient></defs><polygon fill="url(#wash)" points="0,' +
-    height +
-    ' ' +
-    line +
-    ' ' +
-    width +
-    ',' +
-    height +
-    '"/><polyline fill="none" stroke="#216efa" stroke-width="2.3" stroke-linejoin="round" points="0,' +
-    height +
-    ' ' +
-    line +
-    '"/>' +
-    points
-      .map(
-        ({ v }, i) =>
-          '<circle cx="' +
-          px(i) +
-          '" cy="' +
-          py(v) +
-          '" r="' +
-          (i === points.length - 1 ? 4.6 : 2.4) +
-          '" fill="#196cf6" stroke="' +
-          (i === points.length - 1 ? 'white' : 'none') +
-          '" stroke-width="2"/>',
-      )
-      .join('') +
-    '</svg><div class="bars">' +
-    points
-      .map(
-        ({ p, v }) =>
-          '<button data-id="' +
-          p.id +
-          '" aria-label="' +
-          esc(p.handle) +
-          ' · ' +
-          tick(v, k) +
-          ' cumulative"></button>',
-      )
-      .join('') +
-    '</div><div class="dates">' +
-    group(
-      rows.map((p) => ({ ...p, date: day(p.at) })),
-      'date',
-    )
-      .map(
-        ([d, a]) =>
-          '<span style="flex:' +
-          a.length +
-          '">' +
-          (a.length / rows.length > 0.105 || rows.length <= 5 ? date(d) : '') +
-          '</span>',
-      )
-      .join('') +
-    '</div>'
-  footer.innerHTML =
-    '<span class="swatch"></span>' +
-    keys[k][0] +
-    ' to date, added in publishing order' +
-    (rows.length !== scope.length ? ' · ' + rows.length + ' of ' + scope.length + ' measured' : '')
-  $$('#chart button').forEach((b, i) => {
-    const { p, v } = points[i]
-    b.onmouseenter = b.onfocus = () => {
-      const r = b.getBoundingClientRect(),
-        t = $('#tip')
-      t.innerHTML =
-        esc('@' + p.handle) +
-        ' · ' +
-        date(p.at) +
-        '<br>' +
-        display([p], k) +
-        ' on this post<br><strong>' +
-        tick(v, k) +
-        ' cumulative</strong>'
-      t.style.left = Math.max(8, Math.min(innerWidth - 220, r.left - 95)) + 'px'
-      t.style.top = Math.max(5, r.top + py(v) - 93) + 'px'
-      t.hidden = false
-    }
-    b.onmouseleave = b.onblur = () => ($('#tip').hidden = true)
-    b.onclick = () => showPost(p)
+  const series =
+    unit !== selection.unit
+      ? [...new Set(points.map((b) => day(b.t)))].map((t) => ({
+          t,
+          until: Math.min(end, t + D),
+          [metric]: new Map(data.app[metric].rows).get(iso(t)),
+        }))
+      : points
+  if (series !== points) {
+    let sum = 0
+    for (const b of series) if (b[metric] != null) b[metric + 'Total'] = sum += b[metric]
+  }
+  const total = mode === 'total',
+    key = metric + (total ? 'Total' : '')
+  const samples = series.map((b) => b[key])
+  const w = plot.clientWidth,
+    h = plot.clientHeight,
+    left = w < 550 ? 40 : 56,
+    right = w - 19,
+    top = 16,
+    bottom = h - 32
+  const min = Math.min(0, ...samples),
+    max = Math.max(0, ...samples)
+  const raw = (max - min || 4) / 5,
+    mag = 10 ** Math.floor(Math.log10(raw))
+  const step = Math.max(
+    metric === 'revenue' ? 0.01 : 1,
+    mag * [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((v) => v * mag >= raw),
+  )
+  const low = Math.floor(min / step) * step,
+    high = Math.max(low + step, Math.ceil(max / step) * step, max === 0 && min === 0 ? 4 : 0)
+  const stride = (right - left) / series.length,
+    x = (i) => left + (i + (total ? 1 : 0.5)) * stride,
+    y = (v) => top + ((high - v) / (high - low)) * (bottom - top)
+  const c = palette[metric][0]
+  let svg =
+    '<svg width="' +
+    w +
+    '" height="' +
+    h +
+    '" aria-hidden="true"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="' +
+    c +
+    '" stop-opacity=".19"/><stop offset="1" stop-color="' +
+    c +
+    '" stop-opacity=".012"/></linearGradient></defs>'
+  for (let v = low; v <= high + step / 100; v += step) {
+    const label = (metric === 'revenue' ? '$' : '') + compact(v)
+    svg +=
+      '<text x="' +
+      (left - 11) +
+      '" y="' +
+      (y(v) + 4) +
+      '" text-anchor="end">' +
+      label +
+      '</text><path stroke="#e6ecf4" stroke-dasharray="4 4" d="M' +
+      left +
+      ' ' +
+      y(v) +
+      'H' +
+      right +
+      '"/>'
+  }
+  const gap = Math.ceil(series.length / Math.max(2, Math.floor((right - left) / 76)))
+  const labelAt = (t) => (unit === D ? md(t) : hm(t))
+  series.forEach((b, i) => {
+    if ((series.length - 1 - i) % gap === 0)
+      svg +=
+        '<text x="' +
+        Math.min(right - 6, Math.max(left + 5, x(i))) +
+        '" y="' +
+        (h - 5) +
+        '" text-anchor="middle">' +
+        labelAt(b.t) +
+        '</text>'
   })
-}
-function highlights() {
-  const params = new URLSearchParams()
-  for (const id of ['device', 'format', 'account', 'period', 'chartMode']) {
-    const v = $('#' + id).value
-    if (v && v !== '0' && v !== 'curve') params.set(id, v)
+  let last,
+    curve = '',
+    dots = ''
+  function flush() {
+    if (!curve) return
+    svg +=
+      '<path fill="url(#fill)" d="' +
+      curve +
+      'V' +
+      y(0) +
+      'H' +
+      last.begin +
+      'Z"/><path fill="none" stroke="' +
+      c +
+      '" stroke-linejoin="round" stroke-width="3" stroke-linecap="round" d="' +
+      curve +
+      '"/>'
+    curve = ''
   }
-  if (metricKey !== 'views') params.set('metric', metricKey)
-  history.replaceState(null, '', location.pathname + (params.size ? '?' + params : '') + location.hash)
-  const k = metricKey
-  const groups = group(scope, 'handle').sort((a, b) => value(b[1], k) - value(a[1], k))
-  const best = groups.length ? value(groups[0][1], k) || 1 : 1
-  $('#leaderrows').innerHTML =
-    groups
-      .slice(0, 6)
-      .map(
-        ([h, r]) =>
-          '<button data-handle="' +
-          esc(h) +
-          '"><div><span class="initial">' +
-          esc(h.slice(0, 2).toUpperCase()) +
-          '</span>@' +
-          esc(h) +
-          '<strong>' +
-          display(r, k) +
-          delta(r, k) +
-          '</strong><small>' +
-          plural(r.length, 'post') +
-          '</small></div><div class="rail"><span style="width:' +
-          (value(r, k) / best) * 100 +
-          '%"></span></div></button>',
-      )
-      .join('') || '<p>No accounts in this selection.</p>'
-  $$('[data-handle]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        $('#account').value = b.dataset.handle
-        setTab('Posts')
-        render()
-      }),
-  )
-  const phones = ['BRAVO', 'CHARLIE']
-  const stats = phones.map((h) => scope.filter((x) => x.phone === h))
-  const total = sum(scope, 'views')
-  $('.split').innerHTML =
-    '<div class="shareline">' +
-    stats.map((a) => '<span>' + pct(total ? sum(a, 'views') / total : null) + '</span>').join('') +
-    '</div><div class="track">' +
-    stats
-      .map(
-        (a, i) =>
-          '<span class="' +
-          phones[i] +
-          '" style="width:' +
-          (total ? (100 * sum(a, 'views')) / total : 0) +
-          '%"></span>',
-      )
-      .join('') +
-    '</div><small>Share of total views</small>'
-  $('#deviceDetails').innerHTML = stats
-    .map(
-      (a, i) =>
-        '<button data-ph="' +
-        phones[i] +
-        '"><div class="deviceicon ' +
-        phones[i] +
-        '">' +
-        ico('phone') +
-        '</div><div><strong>' +
-        pretty(phones[i]) +
-        '</strong><small>' +
-        plural(a.length, 'post') +
-        ' · ' +
-        plural(group(a, 'handle').length, 'account') +
-        '</small></div><div class="devicevalue"><strong>' +
-        num(sum(a, 'views')) +
-        '</strong><small>' +
-        num(med(a)) +
-        ' median</small></div>' +
-        ico('right') +
-        '</button>',
+  for (const [i, v] of samples.entries()) {
+    if (v == null) {
+      flush()
+      last = null
+      continue
+    }
+    const X = x(i),
+      Y = y(v)
+    if (!total) {
+      const bw = Math.min(70, stride * 0.65)
+      svg +=
+        '<rect x="' +
+        (X - bw / 2) +
+        '" y="' +
+        Math.min(y(0) - 1, Y) +
+        '" width="' +
+        bw +
+        '" height="' +
+        Math.max(2, Math.abs(y(0) - Y)) +
+        '" fill="' +
+        c +
+        '" rx="' +
+        Math.min(6, bw / 4) +
+        '"/>'
+      continue
+    }
+    if (i === 0) {
+      last = { x: left, y: y(0), begin: left }
+      curve = 'M' + left + ' ' + last.y
+    }
+    if (!last) curve = 'M' + X + ' ' + Y
+    else {
+      const dx = (X - last.x) * 0.39
+      curve += ' C' + (last.x + dx) + ' ' + last.y + ' ' + (X - dx) + ' ' + Y + ' ' + X + ' ' + Y
+    }
+    if (series.length <= 14 || !last || samples[i + 1] == null)
+      dots +=
+        '<circle cx="' +
+        X +
+        '" cy="' +
+        Y +
+        '" r="4.6" stroke="white" stroke-width="2" fill="' +
+        c +
+        '"/>'
+    last = { x: X, y: Y, begin: last?.begin ?? X }
+  }
+  flush()
+  plot.innerHTML =
+    svg +
+    dots +
+    '<g id="cursor" visibility="hidden"><path d="M0 ' +
+    top +
+    'V' +
+    bottom +
+    '" stroke="' +
+    c +
+    '" stroke-dasharray="4 3"/><circle r="6" fill="' +
+    c +
+    '" stroke="white" stroke-width="2"/></g></svg>'
+  focusPoint = series.length - 1
+  function inspect(i) {
+    focusPoint = Math.max(0, Math.min(series.length - 1, i))
+    const b = series[focusPoint],
+      X = x(focusPoint),
+      cursor = $('#cursor')
+    cursor.setAttribute('visibility', 'visible')
+    cursor.setAttribute('transform', 'translate(' + X + ' 0)')
+    cursor.lastChild.setAttribute('cy', y(b[key] ?? 0))
+    cursor.lastChild.style.display = b[key] == null ? 'none' : ''
+    let html = '<b>' + md(b.t) + (unit < D ? ' · ' + hm(b.t) + ' UTC' : '') + '</b>'
+    const line = (name, v) => (html += '<p>' + name + '<b>' + v + '</b></p>')
+    if (total) line('Cumulative', amount(metric, b[key]))
+    for (const k of Object.keys(labels))
+      if (k === metric || (unit === D && series === points)) line(labels[k], amount(k, b[k]))
+    if (b.posts) line('Published', b.posts)
+    tip.innerHTML = html
+    tip.hidden = false
+    tip.style.top = plot.offsetTop + 4 + 'px'
+    tip.style.left =
+      Math.max(
+        4,
+        Math.min(
+          $('#panel').clientWidth - tip.offsetWidth - 5,
+          plot.offsetLeft + X + (X > w / 2 ? -tip.offsetWidth - 12 : 12),
+        ),
+      ) + 'px'
+  }
+  plot.onpointermove = plot.onpointerdown = (e) =>
+    inspect(
+      Math.round(
+        (e.clientX - plot.getBoundingClientRect().left - left) / stride - (total ? 1 : 0.5),
+      ),
     )
-    .join('')
-  $$('[data-ph]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        $('#device').value = b.dataset.ph
-        $('#account').value = ''
-        setTab('Accounts')
-        render()
-        $('#explore').scrollIntoView()
-      }),
-  )
-  const rank = k === 'count' ? 'views' : k
-  $('#subtitle').textContent = keys[rank][0] + ' to date · selected posts'
-  const top = scope
-    .filter((p) => value([p], rank) != null)
-    .sort((a, b) => value([b], rank) - value([a], rank))
-    .slice(0, 4)
-  $('#toprows').innerHTML =
-    top
-      .map(
-        (p, i) =>
-          '<button class="entry" data-top="' +
-          i +
-          '"><small>' +
-          (i + 1) +
-          '</small>' +
-          cover(p) +
-          '<span><strong>' +
-          esc(title(p)) +
-          '</strong><small>@' +
-          esc(p.handle) +
-          ' · ' +
-          date(p.at) +
-          '</small></span><b>' +
-          display([p], rank) +
-          '</b>' +
-          ico('right') +
-          '</button>',
-      )
-      .join('') || '<p>No measured posts yet.</p>'
-  $$('[data-top]').forEach((b) => (b.onclick = () => showPost(top[b.dataset.top])))
-  const parts = ['likes', 'comments', 'shares']
-  $('#mix').innerHTML =
-    '<h2>Engagement</h2><div class="callout">Rate <b>' +
-    pct(rate(scope)) +
-    '</b></div><div class="blocks">' +
-    parts.map((s) => '<span style="flex:' + sum(scope, s) + '"></span>').join('') +
-    '</div><div class="parts">' +
-    parts
-      .map(
-        (s) => '<div><small>' + keys[s][0] + '</small><strong>' + display(scope, s) + '</strong></div>',
-      )
-      .join('') +
-    '</div>'
-  const formats = group(scope, 'format').sort((a, b) => med(b[1]) - med(a[1]))
-  $('#patterns').innerHTML =
-    '<div class="devicehead"><div><h2>What’s working</h2><small>Median views by format · at least two posts</small></div><button class="go" id="seeformats" aria-label="See all formats">' +
-    ico('up') +
-    '</button></div>' +
-    (formats
-      .filter(([, r]) => r.length >= 2)
-      .slice(0, 4)
-      .map(
-        ([f, r]) =>
-          '<button data-fmt="' +
-          esc(f) +
-          '"><strong>' +
-          esc(fmt(f)) +
-          '</strong><small>' +
-          plural(r.length, 'post') +
-          '</small><div class="rail"><span style="width:' +
-          (med(r) / med(formats.find((x) => x[1].length >= 2)[1])) * 100 +
-          '%"></span></div><b>' +
-          num(med(r)) +
-          '</b></button>',
-      )
-      .join('') || '<p>Too few posts to compare formats yet.</p>')
-  $$('[data-fmt]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        $('#format').value = b.dataset.fmt
-        setTab('Posts')
-        render()
-        $('#explore').scrollIntoView()
-      }),
-  )
-  $('#seeformats').onclick = () => {
-    setTab('Formats')
-    sort = 'median'
-    drawTable()
-    $('#explore').scrollIntoView()
+  plot.onpointerleave = (e) => {
+    if (e.pointerType === 'mouse') hide()
   }
-  $('#allaccounts').onclick = () => {
-    setTab('Accounts')
-    $('#explore').scrollIntoView()
-  }
-  $('#showall').onclick = () => {
-    setTab('Posts')
-    sort = rank
-    drawTable()
+  plot.onblur = hide
+  plot.onkeydown = (e) => {
+    if (e.key === 'Escape') hide()
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault()
+      inspect(focusPoint + (e.key === 'ArrowLeft' ? -1 : 1))
+    }
   }
 }
-setInterval(() => {
-  if (document.visibilityState === 'visible' && !$('#detail').open) fetchData(true)
-}, 600000)
-$('#chartMode').onchange = render
-$$('.navlinks a').forEach(
-  (a) =>
-    (a.onclick = () => {
-      $$('.navlinks a').forEach((x) => x.classList.toggle('active', x === a))
+new ResizeObserver(draw).observe(plot)
+document.addEventListener('pointerdown', (e) => {
+  if (!plot.contains(e.target)) hide()
+})
+function gallery() {
+  const cards = $('#gallery'),
+    order = $('#sort').value
+  cards.replaceChildren()
+  $('#posts h2').textContent = order === 'views' ? 'Top posts' : 'Posts'
+  const sorted = ranked
+    .slice()
+    .sort((a, b) =>
+      order === 'oldest'
+        ? a.at - b.at
+        : order === 'latest'
+          ? b.at - a.at
+          : (b.gain ?? -Infinity) - (a.gain ?? -Infinity) || b.at - a.at,
+    )
+  for (const p of sorted) {
+    const card = document.createElement('button')
+    card.className = 'post'
+    card.innerHTML =
+      '<span class="cover"><span class="back"></span><img></span><span class="caption"><b></b><span class="views">' +
+      icon('views') +
+      amount('views', p.gain) +
+      '</span></span><time></time>'
+    card.querySelector('b').textContent = '@' + p.handle
+    card.querySelector('time').dateTime = new Date(p.at).toISOString()
+    card.querySelector('time').textContent = stamp(p.at)
+    const img = card.querySelector('img')
+    if (cards.children.length > 3) img.loading = 'lazy'
+    img.src = p.id + '.webp'
+    img.alt = p.hook || 'TikTok post'
+    card.querySelector('.back').style.backgroundImage = 'url(' + p.id + '.webp)'
+    card.title =
+      amount('views', p.gain) + ' views recorded in range · ' + num(p.views) + ' lifetime'
+    card.onclick = () => {
+      post = p
+      index = 0
+      move(0)
+      $('#viewer').showModal()
+    }
+    cards.append(card)
+  }
+  if (!sorted.length) cards.innerHTML = '<p>No post readings for this period.</p>'
+}
+$('#sort').onchange = gallery
+function move(by) {
+  index = Math.max(0, Math.min(post.slides - 1, index + by))
+  $('#slide').src = post.id + (index ? '-' + index : '') + '.webp'
+  $('#slide').alt = (post.hook || 'TikTok post') + ' · Slide ' + (index + 1)
+  $('#prev').disabled = index === 0
+  $('#next').disabled = index === post.slides - 1
+  $('#slideNav').hidden = post.slides < 2
+  $('#count').textContent = index + 1 + ' / ' + post.slides
+  $('#author').textContent = '@' + post.handle + ' · ' + num(post.views) + ' lifetime views'
+  $('#stamp').textContent = stamp(post.at)
+  $('#link').href = 'https://www.tiktok.com/@' + post.handle + '/photo/' + post.id
+}
+$('#prev').onclick = () => move(-1)
+$('#next').onclick = () => move(1)
+let origin
+$('#slide').ontouchstart = (e) => (origin = e.touches[0].clientX)
+$('#slide').ontouchend = (e) => {
+  const delta = e.changedTouches[0].clientX - origin
+  if (Math.abs(delta) > 38) move(delta < 0 ? 1 : -1)
+}
+document
+  .querySelectorAll('[data-close]')
+  .forEach((el) => (el.onclick = () => el.closest('dialog').close()))
+document.querySelectorAll('dialog').forEach(
+  (el) =>
+    (el.onclick = (e) => {
+      const r = el.getBoundingClientRect()
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+        el.close()
     }),
 )
-addEventListener('resize', () => {
-  if (data) drawChart()
-})
-fetchData()
+function age() {
+  const n = Math.max(0, Math.floor((Date.now() - data.asOf) / 60000))
+  return (
+    'Updated ' +
+    (n < 1
+      ? 'just now'
+      : n < 60
+        ? n + 'm ago'
+        : n < 1440
+          ? Math.floor(n / 60) + 'h ago'
+          : Math.floor(n / 1440) + 'd ago')
+  )
+}
+$('#refresh').onclick = () => {
+  if (!data) return load()
+  const app = data.app
+  const updated = (key) => (app[key] ? stamp(app[key].at) : 'Awaiting first report')
+  const checked = data.rows.filter((p) => !p.stale && !p.conflict).length
+  $('#sources').innerHTML =
+    '<b>Monid · ' +
+    stamp(data.asOf) +
+    '</b><p>' +
+    checked +
+    ' of ' +
+    data.expected +
+    ' posts checked. Views count changes when recorded, including earlier posts. Gaps indicate missing checks. Tracking began ' +
+    stamp(Math.min(...data.rows.map((p) => p.at))) +
+    '.</p>' +
+    '<b>App Store · ' +
+    updated('downloads') +
+    '</b><p>First-time downloads. Apple reports by day.</p>' +
+    '<b>RevenueCat · ' +
+    updated('revenue') +
+    '</b><p>Daily revenue in USD after refunds.</p>' +
+    '<b>PostHog · ' +
+    updated('posthog') +
+    '</b><p>' +
+    amount('posthog', selection.posthog) +
+    ' first onboarding starts in this range. App totals include every channel. TikTok attribution is unknown.</p>' +
+    '<p>Hourly checks run on GitHub. Only maintainers can request a full refresh.</p>'
+  $('#details').showModal()
+}
+$('#reload').onclick = async () => {
+  $('#details').close()
+  await load()
+}
+async function load() {
+  try {
+    const res = await fetch('data.json?at=' + Date.now(), { cache: 'no-store' })
+    if (!res.ok) throw Error()
+    const next = await res.json()
+    if (
+      !next.rows?.length ||
+      !next.rows.every((p) => /^\d+$/.test(p.id) && Array.isArray(p.series))
+    )
+      throw Error()
+    data = next
+    render()
+  } catch (err) {
+    $('#message').hidden = false
+    $('#message').textContent = data
+      ? 'Refresh failed. Showing the last snapshot.'
+      : 'Unable to load the dashboard. Try refresh.'
+    console.error(err)
+  }
+}
+load()
+setInterval(() => {
+  if (data) $('#age').textContent = age()
+}, 60000)
+setInterval(() => {
+  if (!document.hidden && !$('dialog[open]')) load()
+}, 300000)

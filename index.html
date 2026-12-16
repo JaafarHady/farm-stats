@@ -2,163 +2,118 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Phone farm · Public performance dashboard</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f6f9ff" />
+    <title>Phone farm · Results</title>
     <meta
       name="description"
-      content="Follow real TikTok posts across two iPhones. Compare reach, saves and engagement, and inspect the source posts."
+      content="Explore the phone farm’s TikTok posts, view history, app downloads and revenue."
     />
-    <meta name="theme-color" content="#eff6ff" />
     <link rel="icon" href="mark.svg" />
+    <link rel="preload" as="font" type="font/woff2" href="plus-jakarta-sans.woff2" crossorigin />
     <link rel="stylesheet" href="style.css" />
     <script src="app.js" defer></script>
   </head>
   <body>
-    <header>
-      <nav>
-        <a class="brand" href="./"><img src="mark.svg" width="34" height="34" alt="" />Phone farm</a>
-        <div class="navlinks">
-          <a href="#performance"><i data-icon="trend"></i>Results</a
-          ><a href="#compare"><i data-icon="phone"></i>Phones</a
-          ><a href="#explore"><i data-icon="layers"></i>Posts</a
-          ><a href="#outcomes"><i data-icon="app"></i>App activity</a>
-        </div>
-        <button id="info"><span>About the data</span> <i data-icon="info"></i></button>
-      </nav>
-    </header>
     <main>
-      <div class="intro" id="performance">
-        <div>
-          <div class="eyebrow"><span class="dot"></span><span id="fresh">Checking snapshot</span></div>
-          <h1>Results</h1>
-          <p id="summary">Loading published TikTok posts…</p>
-        </div>
-        <div class="controls">
-          <label
-            ><i data-icon="calendar"></i
-            ><select id="period" aria-label="Posting dates">
-              <option value="0">Since Dec 10, 2026</option>
-              <option value="30">Last 30 days</option>
-              <option value="7">Last 7 days</option>
-              <option value="-1">Yesterday</option>
-              <option value="1">Today</option></select
-            ><i data-icon="down"></i
-          ></label>
-          <label
-            ><i data-icon="phone"></i
-            ><select id="device" aria-label="Filter by phone">
-              <option value="">Both phones</option>
-              <option value="BRAVO">Bravo</option>
-              <option value="CHARLIE">Charlie</option></select
-            ><i data-icon="down"></i
-          ></label>
-          <label
-            ><i data-icon="users"></i
-            ><select id="account" aria-label="Filter by account">
-              <option value="">All accounts</option></select
-            ><i data-icon="down"></i
-          ></label>
-          <label
-            ><i data-icon="layers"></i
-            ><select id="format" aria-label="Filter by format">
-              <option value="">All formats</option></select
-            ><i data-icon="down"></i
-          ></label>
-          <small id="comparison"></small
-          ><button id="refresh" aria-label="Refresh options" title="Refresh options">
-            <i data-icon="refresh"></i>
+      <header>
+        <h1><img src="mark.svg" alt="" width="34" height="34" />Phone farm</h1>
+        <div class="tools">
+          <button
+            id="refresh"
+            aria-label="Refresh and data sources"
+            title="Refresh and data sources"
+          >
+            <span id="age"></span><i data-icon="refresh"></i>
           </button>
+          <div class="picker">
+            <button id="dates" class="box" aria-expanded="false" aria-controls="menu">
+              <i data-icon="calendar"></i><span id="period">All time</span><i data-icon="down"></i>
+            </button>
+            <div id="menu" hidden>
+              <div id="presets"></div>
+              <div class="sticky">
+                <button data-choice="since">From custom date until now…</button
+                ><button data-choice="fixed">Custom fixed date range…</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+      <section id="panel" aria-label="Performance">
+        <div id="metrics"></div>
+        <div class="axisbar">
+          <span id="interval"></span>
+          <div id="mode">
+            <button data-mode="total" aria-pressed="true">Cumulative</button
+            ><button data-mode="change">Daily</button>
+          </div>
+        </div>
+        <div
+          id="plot"
+          tabindex="0"
+          aria-label="Performance chart. Use left and right arrows to explore."
+        ></div>
+        <div id="tooltip" hidden></div>
+      </section>
+      <section id="posts">
+        <div class="row">
+          <h2>Top posts</h2>
+          <label class="box"
+            ><select id="sort" aria-label="Sort posts">
+              <option value="views">Most viewed</option>
+              <option value="latest">Newest first</option>
+              <option value="oldest">Oldest first</option></select
+            ><i data-icon="down"></i
+          ></label>
+        </div>
+        <div id="gallery"></div>
+      </section>
+      <p id="message" role="status">Loading results…</p>
+    </main>
+    <dialog id="custom">
+      <form>
+        <div class="row">
+          <h2>Custom range</h2>
+          <button type="button" data-close aria-label="Close"><i data-icon="close"></i></button>
+        </div>
+        <label>From<input type="date" id="from" required /></label>
+        <label id="endLabel">Through<input type="date" id="through" /></label>
+        <div class="row"><span>UTC</span><button class="primary">Apply range</button></div>
+      </form>
+    </dialog>
+    <dialog id="details">
+      <div class="row">
+        <h2>Data sources</h2>
+        <button data-close aria-label="Close"><i data-icon="close"></i></button>
+      </div>
+      <div id="sources"></div>
+      <div class="row">
+        <a
+          href="https://github.com/JaafarHady/farm-stats/actions/workflows/refresh.yml"
+          target="_blank"
+          rel="noopener"
+          >Run on GitHub ↗</a
+        ><button id="reload" class="primary">Load latest</button>
+      </div>
+    </dialog>
+    <dialog id="viewer">
+      <div class="row">
+        <b id="author"></b
+        ><button data-close aria-label="Close post"><i data-icon="close"></i></button>
+      </div>
+      <div id="frame">
+        <img id="slide" alt="" />
+        <div id="slideNav">
+          <button id="prev" aria-label="Previous slide"><i data-icon="left"></i></button>
+          <span id="count" aria-live="polite"></span>
+          <button id="next" aria-label="Next slide"><i data-icon="right"></i></button>
         </div>
       </div>
-      <div id="warning" hidden></div>
-      <article id="kpis"></article>
-      <section id="panels">
-        <article id="performance-card">
-          <div id="graph-title">
-            <h2>Performance</h2>
-            <label
-              ><select id="chartMode" aria-label="Chart style">
-                <option value="curve">Cumulative</option>
-                <option value="bars">By post</option></select
-              ><i data-icon="down"></i
-            ></label>
-          </div>
-          <div id="figures"></div>
-          <div id="chart"></div>
-          <div class="caption" id="chart-caption"></div>
-        </article>
-        <article id="leaders">
-          <div class="devicehead">
-            <h2>Accounts</h2>
-            <button class="go" id="allaccounts" aria-label="See all accounts">
-              <i data-icon="up"></i>
-            </button>
-          </div>
-          <div id="leaderrows"></div>
-        </article>
-      </section>
-      <section id="compare">
-        <article id="phones">
-          <div class="devicehead">
-            <h2>Device split</h2>
-            <i data-icon="phone"></i>
-          </div>
-          <div class="split"></div>
-          <div id="deviceDetails"></div>
-        </article>
-        <article id="top">
-          <div class="devicehead">
-            <div>
-              <h2>Top posts</h2>
-              <small id="subtitle"></small>
-            </div>
-            <a href="#explore" id="showall">Show all <i data-icon="up"></i></a>
-          </div>
-          <div id="toprows"></div>
-        </article>
-      </section>
-      <section id="analysis">
-        <article id="mix"></article>
-        <article id="patterns"></article>
-      </section>
-      <section id="explore">
-        <div class="sectiontitle">
-          <h2>Explore <span id="resultcount"></span></h2>
-          <div class="tabs" id="tabs">
-            <button data-tab="Posts">Posts</button><button data-tab="Accounts">Accounts</button
-            ><button data-tab="Formats">Formats</button>
-          </div>
-        </div>
-        <article id="tablecard">
-          <div class="toolbar">
-            <div class="search">
-              <i data-icon="search"></i
-              ><input
-                placeholder="Search posts or accounts"
-                id="search"
-                type="search"
-                aria-label="Search posts or accounts"
-              />
-            </div>
-            <div class="right">
-              <button id="export" title="Download filtered results" aria-label="Download CSV">
-                <i data-icon="download"></i><span>CSV</span>
-              </button>
-            </div>
-          </div>
-          <div id="filter"></div>
-          <div id="table"></div>
-          <div id="more"></div>
-        </article>
-      </section>
-      <section id="outcomes"></section>
-      <footer>
-        <span>Phone farm · TikTok</span
-        ><button id="method">Sources &amp; calculations <i data-icon="up"></i></button>
-      </footer>
-    </main>
-    <dialog id="detail"></dialog>
-    <div id="tip" hidden></div>
-    <div id="toast" role="status" hidden></div>
+      <div class="row">
+        <span id="stamp"></span
+        ><a id="link" target="_blank" rel="noopener noreferrer">Open TikTok ↗</a>
+      </div>
+    </dialog>
   </body>
 </html>
