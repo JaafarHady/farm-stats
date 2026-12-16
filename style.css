@@ -1332,3 +1332,13 @@ dialog input {
     font-size: 10px;
   }
 }
+.disputed {
+  color: #ffcb85;
+  font-size: 11px;
+  line-height: 16px;
+}
+@media (max-width: 490px) {
+  .disputed {
+    font-size: 10px;
+  }
+}

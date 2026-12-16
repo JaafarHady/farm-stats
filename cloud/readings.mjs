@@ -86,6 +86,7 @@ export function reconcile(old, crawl, free, now) {
       history,
       carried,
       conflict,
+      alternateViews: conflict ? other.views : undefined,
       via: a.has(id) ? (other ? 'both' : 'crawl') : 'sft',
     }
   }

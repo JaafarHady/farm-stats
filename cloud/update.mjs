@@ -102,6 +102,7 @@ async function refresh(handle) {
       observed,
       via,
       conflict,
+      alternateViews: m.alternateViews,
       carried,
       stale,
       prior: !p.observed || stale || conflict || p.stale || p.conflict ? undefined : priorCounts,

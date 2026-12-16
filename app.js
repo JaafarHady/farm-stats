@@ -634,7 +634,11 @@ function gallery() {
     const last = p.series.filter(([t]) => t < end)
     const prev = last.at(-2)
     if (p.gain === null) score.append(newEl('span', 'muted', 'Pending'))
-    else if (p.stale || p.conflict) score.append(newEl('span', 'muted', 'Last known'))
+    else if (p.conflict && p.observed < end) {
+      const badge = newEl('span', 'disputed', 'Disputed')
+      badge.title = 'The two view counts disagree. Open the post for details.'
+      score.append(badge)
+    } else if (p.stale) score.append(newEl('span', 'muted', 'Last known'))
     else if (sort === 'likes' || sort === 'saves')
       score.append(newEl('span', 'muted', amount(sort, p[sort]) + ' ' + sort))
     else if (prev && last.at(-1)[0] >= start) {
@@ -692,9 +696,15 @@ function openPost(p) {
   $('#postInfo small').textContent =
     'Last checked ' +
     stamp(p.observed) +
-    (p.stale || p.conflict || Object.keys(p.carried ?? {}).length
-      ? ' · Some stats use earlier readings.'
-      : '')
+    (p.conflict && p.alternateViews != null
+      ? ' · The primary feed reports ' +
+        num(p.views) +
+        ' views. A second feed reports ' +
+        num(p.alternateViews) +
+        '. Totals use the primary count.'
+      : p.stale || p.conflict || Object.keys(p.carried ?? {}).length
+        ? ' · Some stats use earlier readings.'
+        : '')
   $('#frame').hidden = !p.slides
   $('#viewer').classList.toggle('no-image', !p.slides)
   if (p.slides) move(0)
