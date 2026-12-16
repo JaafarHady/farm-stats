@@ -131,6 +131,7 @@
           <button data-mode="total">Cumulative</button><button data-mode="change">Daily</button>
         </div>
       </div>
+      <div id="chartLegend" hidden></div>
       <div id="plot" tabindex="0" aria-label="History. Use left and right arrows to explore."></div>
       <p id="metricNote"></p>
     </dialog>
@@ -180,7 +181,12 @@
           <h2 id="hook"></h2>
           <div class="row postHeadline">
             <strong id="postTotal"></strong><span id="postDelta"></span>
+            <div class="segmented" id="postRange" hidden>
+              <button data-range="hourly">Today</button
+              ><button data-range="lifetime">Lifetime</button>
+            </div>
           </div>
+          <div id="postLegend" hidden></div>
           <div
             id="postPlot"
             tabindex="0"
