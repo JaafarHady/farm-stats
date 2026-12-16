@@ -158,7 +158,7 @@ $('#custom form').onsubmit = (e) => {
 }
 function period() {
   const now = Date.now() + 1,
-    today = day(now - 1),
+    today = day(now),
     mon = today - ((new Date(today).getUTCDay() + 6) % 7) * D
   const ranges = {
     all: [Date.parse(data.from), now],
@@ -178,15 +178,18 @@ function period() {
   $('#earlier').disabled = start <= Date.parse(data.from)
   $('#later').disabled = hi >= now
   const isDay = hi - lo <= D
-  if (choice !== 'today')
-    $('#comparison').options[0].textContent =
-      choice === 'hour' ? 'vs. previous hour' : isDay ? 'vs. previous day' : 'vs. previous period'
-  comparisonLabels()
+  $('#comparison').options[0].textContent =
+    choice === 'today'
+      ? 'vs. yesterday'
+      : choice === 'hour'
+        ? 'vs. previous hour'
+        : isDay
+          ? 'vs. previous day'
+          : 'vs. previous period'
   $('#comparison').options[1].disabled = !isDay
   if (!isDay && $('#comparison').value === 'week') $('#comparison').value = 'previous'
   $('#cohort').options[1].textContent = $('#period').textContent
-  current =
-    choice === 'today' ? analytics.intraday(data, start, end) : analytics.report(data, start, end)
+  current = analytics.report(data, start, end)
   const offset =
     $('#comparison').value === 'week'
       ? 7 * D
@@ -196,24 +199,16 @@ function period() {
           ? D
           : day(hi - 1) + D - day(lo)
   const priorStart = lo - offset
+  // Compare calendar totals. Today's figures remain provisional.
   previous =
     $('#comparison').value === 'off' || priorStart < Date.parse(data.from) || choice === 'all'
       ? null
-      : choice === 'today'
-        ? analytics.intraday(data, start, end, offset)
-        : analytics.report(
-            data,
-            priorStart,
-            choice === 'hour' || choice === 'day' ? hi - offset : day(hi - 1) + D - offset,
-          )
+      : analytics.report(
+          data,
+          priorStart,
+          choice === 'hour' || choice === 'day' ? hi - offset : day(hi - 1) + D - offset,
+        )
   $('#compareBox').hidden = choice === 'all'
-}
-function comparisonLabels() {
-  const same = choice === 'today' ? ' · same time' : ''
-  $('#compareBox').classList.toggle('same-time', !!same)
-  if (choice === 'today') $('#comparison').options[0].textContent = 'vs. yesterday' + same
-  $('#comparison').options[1].textContent = 'vs. last week' + same
-  $('#compareBox').title = choice === 'today' ? 'Compare through the same time of day in UTC' : ''
 }
 function shift(direction) {
   const span = Math.max(D, day(end - 1) + D - day(start))
@@ -239,15 +234,7 @@ function graph(
   host,
   points,
   color,
-  {
-    big = false,
-    zero = false,
-    bars = false,
-    format = num,
-    daily = false,
-    domain = null,
-    hourly = null,
-  } = {},
+  { big = false, zero = false, bars = false, format = num, daily = false, domain = null } = {},
 ) {
   host.replaceChildren()
   host.onpointermove = host.onpointerdown = host.onkeydown = null
@@ -262,25 +249,17 @@ function graph(
     right = w - (big ? 11 : 7),
     top = big ? 14 : 8,
     bottom = h - (big ? 30 : 9)
-  const prior = hourly?.prior ?? []
-  const values = [...points, ...prior].map((p) => p[1])
+  const values = points.map((p) => p[1])
   const min = Math.min(0, ...values),
     max = Math.max(0, ...values)
   const startTime = domain?.[0] ?? points[0][0],
     endTime = domain?.[1] ?? points.at(-1)[0]
-  const hours = (endTime - startTime) / H + 1
-  const slot = (right - left) / hours
-  const x = (t) => {
-    if (hourly && bars) return left + ((t - startTime) / H + 0.5) * slot
-    if (endTime === startTime) return domain ? (left + right) / 2 : right
-    return left + ((t - startTime) / (endTime - startTime)) * (right - left)
-  }
+  const x = (t) =>
+    endTime === startTime
+      ? right
+      : left + ((t - startTime) / (endTime - startTime)) * (right - left)
   const y = (v) =>
-    max === min
-      ? bars
-        ? bottom
-        : (top + bottom) * 0.5
-      : bottom - ((v - min) / (max - min)) * (bottom - top)
+    max === min ? (top + bottom) * 0.5 : bottom - ((v - min) / (max - min)) * (bottom - top)
   const coords = points.map(([t, n]) => [x(t), y(n)])
   const [lastX, lastY] = coords.at(-1)
   const lineWidth = big ? 2.65 : host.classList.contains('tinyChart') ? 1.6 : 2.35
@@ -299,7 +278,7 @@ function graph(
     prev = [X, Y]
   }
   const flat = points.length === 1 && !zero
-  if (flat && !big && !domain) path = 'M' + left + ' ' + lastY + 'H' + lastX
+  if (flat && !big) path = 'M' + left + ' ' + lastY + 'H' + lastX
   const origin = zero || flat ? left : coords[0][0]
   let svg =
     '<svg aria-hidden="true" width="' +
@@ -325,56 +304,27 @@ function graph(
         right +
         '"/>'
     const tag = (t) => (daily ? md(t) : hm(t))
-    if (hourly) {
-      const steps = Math.min(hours - 1, Math.max(2, Math.floor((w - 50) / 74)))
-      for (let i = 0; i <= steps; i++) {
-        const t = startTime + (steps ? Math.round((i * (hours - 1)) / steps) * H : 0)
-        const xx = Math.max(19, Math.min(w - 19, x(t)))
-        svg += '<text x="' + xx + '" y="' + (h - 5) + '" text-anchor="middle">' + hm(t) + '</text>'
-      }
-    } else {
-      if (endTime !== startTime)
-        svg += '<text x="' + left + '" y="' + (h - 5) + '">' + tag(startTime) + '</text>'
-      svg +=
-        '<text x="' + right + '" y="' + (h - 5) + '" text-anchor="end">' + tag(endTime) + '</text>'
-    }
+    if (endTime !== startTime)
+      svg += '<text x="' + left + '" y="' + (h - 5) + '">' + tag(startTime) + '</text>'
+    svg +=
+      '<text x="' + right + '" y="' + (h - 5) + '" text-anchor="end">' + tag(endTime) + '</text>'
   }
   if (bars) {
-    const width = Math.min(
-      35,
-      hourly ? slot * (prior.length ? 0.34 : 0.62) : ((right - left) / points.length) * 0.6,
-    )
-    const shift = prior.length ? width * 0.6 : 0
-    const drawBars = (series, fill, offset) => {
-      for (const [t, v] of series) {
-        const X = x(t) + offset,
-          Y = y(v)
-        svg +=
-          '<rect fill="' +
-          fill +
-          '" x="' +
-          Math.min(w - width, Math.max(0, X - width / 2)) +
-          '" y="' +
-          Math.min(y(0) - 1, Y) +
-          '" width="' +
-          width +
-          '" height="' +
-          Math.max(2, Math.abs(Y - y(0))) +
-          '" rx="3"/>'
-      }
-    }
-    drawBars(prior, '#81818e', -shift)
-    drawBars(points, color, shift)
-  } else {
-    if (prior.length) {
-      const line = prior.map(([t, v]) => x(t) + ',' + y(v)).join(' ')
+    const width = Math.min(35, ((right - left) / points.length) * 0.6)
+    for (const [X, Y] of coords)
       svg +=
-        '<polyline points="' +
-        line +
-        '" stroke="#9999a7" stroke-width="2" stroke-dasharray="5 4" fill="none"/>'
-      for (const [t, v] of prior)
-        svg += '<circle cx="' + x(t) + '" cy="' + y(v) + '" r="2.5" fill="#9999a7"/>'
-    }
+        '<rect fill="' +
+        color +
+        '" x="' +
+        Math.min(w - width, Math.max(0, X - width / 2)) +
+        '" y="' +
+        Math.min(y(0) - 1, Y) +
+        '" width="' +
+        width +
+        '" height="' +
+        Math.max(2, Math.abs(Y - y(0))) +
+        '" rx="3"/>'
+  } else {
     if (!flat)
       svg += '<path d="' + path + 'V' + bottom + 'H' + origin + 'Z" fill="url(#' + id + ')"/>'
     svg +=
@@ -404,40 +354,25 @@ function graph(
     cursor = newEl('div', 'cursor')
   host.append(tip, cursor)
   tip.hidden = cursor.hidden = true
-  // Include unmeasured hours in hit testing so hovering a gap cannot show
-  // another hour's value. A measured zero still has a bar and a tooltip.
-  const readings = new Map(points),
-    other = new Map(prior)
-  const times = hourly
-    ? Array.from({ length: hours }, (_, i) => startTime + i * H)
-    : points.map(([t]) => t)
-  let selected = times.length - 1
+  let selected = points.length - 1
   const inspect = (i) => {
-    selected = Math.max(0, Math.min(i, times.length - 1))
-    const t = times[selected],
-      n = readings.get(t)
-    const X = x(t),
-      Y = y(n ?? other.get(t) ?? 0)
-    tip.hidden = false
-    cursor.hidden = n == null || (hourly && bars)
+    selected = Math.max(0, Math.min(i, points.length - 1))
+    const [t, n] = points[selected],
+      [X, Y] = coords[selected]
+    cursor.hidden = tip.hidden = false
     cursor.style.left = X + 'px'
     cursor.style.top = Y + 'px'
-    if (hourly) {
-      const interval = hm(t) + '–' + hm(Math.min(t + H, hourly.through)) + ' UTC'
-      tip.replaceChildren(newEl('span', '', interval), newEl('b', '', 'Today  ' + format(n)))
-      if (prior.length) tip.append(newEl('span', '', hourly.label + '  ' + format(other.get(t))))
-    } else
-      tip.replaceChildren(
-        newEl('b', '', format(n)),
-        newEl('span', '', md(t) + (daily && host.id !== 'postPlot' ? '' : ' · ' + hm(t) + ' UTC')),
-      )
+    tip.replaceChildren(
+      newEl('b', '', format(n)),
+      newEl('span', '', md(t) + (daily && host.id !== 'postPlot' ? '' : ' · ' + hm(t) + ' UTC')),
+    )
     tip.style.left = Math.min(w - tip.offsetWidth, Math.max(0, X - tip.offsetWidth / 2)) + 'px'
     tip.style.top = (Y > 70 ? Y - tip.offsetHeight - 10 : Y + 10) + 'px'
   }
   host.onpointermove = host.onpointerdown = (e) => {
     const mouse = e.clientX - host.getBoundingClientRect().left
     let i = 0
-    while (i < times.length - 1 && (x(times[i]) + x(times[i + 1])) / 2 < mouse) i++
+    while (i < coords.length - 1 && (coords[i][0] + coords[i + 1][0]) / 2 < mouse) i++
     inspect(i)
   }
   host.onblur = host.onpointerleave = () => {
@@ -452,8 +387,7 @@ function graph(
   }
 }
 function drawCards() {
-  const hourly = choice === 'today'
-  const rolling = !hourly && end > start && end - start <= 2 * D
+  const rolling = end > start && end - start <= 2 * D
   const history = rolling ? analytics.report(data, day(end - 1) - 6 * D, end) : current
   for (const [key, [label, color]] of Object.entries(metrics)) {
     let card = $('[data-key="' + key + '"]')
@@ -467,7 +401,7 @@ function drawCards() {
         '</span><strong></strong><small></small></span><span class="spark"></span>'
       card.onclick = () => {
         activeMetric = key
-        mode = choice === 'today' ? 'change' : 'total'
+        mode = 'total'
         $('#chart').showModal()
         metricChart()
       }
@@ -495,99 +429,43 @@ function drawCards() {
         start % D !== 0 && ['trials', 'revenue', 'mrr', 'paid'].includes(key)
           ? 'Daily only'
           : 'No reading'
-    } else if ((hourly || !previous) && choice !== 'all' && $('#comparison').value !== 'off') {
-      delta.textContent = hourly ? 'No prior reading' : 'No earlier data'
+    } else if (!previous && choice !== 'all' && $('#comparison').value !== 'off') {
+      delta.textContent = 'No earlier data'
     }
     const spark = card.querySelector('.spark')
     const trend = analytics.series(history, key, false)
-    graph(spark, trend, color, hourly ? { domain: hourDomain(key) } : {})
-    if ((hourly || rolling) && trend.length)
-      spark.append(newEl('span', 'spark-window', hourly ? 'Hourly' : '7D'))
+    graph(spark, trend, color)
+    if (rolling && trend.length) spark.append(newEl('span', 'spark-window', '7D'))
     card.title =
-      label +
-      ' · ' +
-      (hourly
-        ? 'Hourly today' + (trend.length ? ' through ' + hm(current.through[key]) + ' UTC' : '')
-        : rolling
-          ? '7-day trend'
-          : dateText(start, end)) +
-      ' · Open details'
+      label + ' · ' + (rolling ? '7-day trend' : dateText(start, end)) + ' · Open details'
   }
-}
-function hourDomain(key) {
-  return [start, Math.max(start, Math.floor(current.through[key] / H) * H)]
 }
 function metricChart() {
   const k = activeMetric,
     [title, color, note] = metrics[k]
   const daily = ['mrr', 'revenue', 'trials', 'paid'].includes(k)
-  const hourly = choice === 'today'
   const range =
-    !hourly && daily && end - start <= D
-      ? analytics.report(data, day(end - 1) - 6 * D, end)
-      : current
+    daily && end - start <= D ? analytics.report(data, day(end - 1) - 6 * D, end) : current
   $('#chartTitle').textContent = title
   $('#chartDates').textContent = dateText(start, end) + ' · UTC'
   $('#chartValue').textContent = amount(k, current.values[k])
   $('#mode').hidden = k === 'mrr' || range !== current
-  $('#mode [data-mode="change"]').textContent = hourly
-    ? 'Hourly'
-    : daily || end - start > 2 * D
-      ? 'Daily'
-      : end - start <= H
-        ? '5 min'
-        : 'Hourly'
+  $('#mode [data-mode="change"]').textContent =
+    daily || end - start > 2 * D ? 'Daily' : end - start <= H ? '5 min' : 'Hourly'
   for (const el of all('#mode button')) el.setAttribute('aria-pressed', el.dataset.mode === mode)
   const cumulative = mode === 'total' && range === current
   const points = analytics.series(range, k, cumulative)
   $('#metricNote').textContent =
     note +
     (range === current ? '' : ' Chart shows the last seven days.') +
-    (k === 'views' && !hourly ? ' Lines connect actual checks.' : '')
+    (k === 'views' ? ' Lines connect actual checks.' : '')
   const options = {
     big: true,
     format: (n) => amount(k, n),
     bars: !cumulative && k !== 'mrr',
-    daily: !hourly && (daily || end - start > 2 * D),
+    daily: daily || end - start > 2 * D,
   }
-  const legend = $('#chartLegend')
-  legend.hidden = true
-  if (hourly) {
-    const through = current.through[k]
-    const comparing = $('#comparison').value !== 'off'
-    const label = $('#comparison').value === 'week' ? 'Last week' : 'Yesterday'
-    const prior = previous
-      ? analytics.series(previous, k, cumulative).map(([t, n]) => [t + (start - previous.start), n])
-      : []
-    options.domain = hourDomain(k)
-    options.hourly = { through, prior, label }
-    if (points.length) {
-      $('#chartDates').textContent = md(start) + ' · 00:00–' + hm(through) + ' UTC'
-      if (comparing) {
-        legend.hidden = false
-        legend.style.setProperty('--series', color)
-        legend.replaceChildren(
-          newEl('span', '', 'Today  ' + amount(k, current.values[k])),
-          newEl(
-            'span',
-            '',
-            label + '  ' + (prior.length ? amount(k, previous.values[k]) : '· No matching reading'),
-          ),
-        )
-      }
-    }
-    if (daily) {
-      $('#metricNote').textContent +=
-        k === 'mrr'
-          ? ' Each hour shows its last recorded balance.'
-          : ' Changes appear in the hour the dashboard first recorded them.'
-      if (prior.length)
-        $('#metricNote').textContent +=
-          ' The comparison uses the ' + hm(previous.ticks[k].at(-1)[0]) + ' UTC reading.'
-    }
-    if (daily || k === 'views')
-      $('#metricNote').textContent += ' A dash means no reading was recorded that hour.'
-  } else if (!options.daily && cumulative && points.length) {
+  if (!options.daily && cumulative && points.length) {
     options.zero = true
     options.domain = [
       range.start,
@@ -777,16 +655,13 @@ function gallery() {
     btn.title = name + ' · ' + stamp(p.at) + ' · ' + num(p.views) + ' lifetime views'
     btn.onclick = () => openPost(p)
     parent.append(btn)
-    if (choice === 'today') graph(spark, p.hourly, '#35dd8a', { domain: postDomain(p) })
-    else graph(spark, last, '#35dd8a', { zero: true, domain: [p.at, last.at(-1)?.[0] ?? end] })
+    graph(spark, last, '#35dd8a', { zero: true, domain: [p.at, last.at(-1)?.[0] ?? end] })
   }
   parent.append(
     newEl(
       'p',
       'feed-note',
-      choice === 'today'
-        ? 'Views gained today · Change since the previous check · Hourly trend'
-        : 'Views gained in range · Change since the previous check · Lifetime trend',
+      'Views gained in range · Change since the previous check · Lifetime trend',
     ),
   )
 }
@@ -801,10 +676,6 @@ $('#scope').onclick = (e) => {
 $('#search').oninput = gallery
 $('#sort').onchange = gallery
 
-function postDomain(p) {
-  return [Math.max(start, Math.floor(p.at / H) * H), hourDomain('views')[1]]
-}
-let postHourly
 function openPost(p) {
   post = p
   index = 0
@@ -813,9 +684,7 @@ function openPost(p) {
     p.hook || (p.format === 'other' ? 'TikTok slideshow' : labelFor(p.format))
   $('#stamp').textContent = stamp(p.at)
   $('#link').href = 'https://www.tiktok.com/@' + p.handle + '/photo/' + p.id
-  postHourly = choice === 'today'
-  $('#postRange').hidden = !postHourly
-  $('#postDelta').hidden = postHourly
+  $('#postTotal').textContent = num(p.views) + ' views'
   $('#postDelta').textContent = amount('views', p.gain) + ' in range'
   const stats = $('#postStats')
   stats.replaceChildren()
@@ -843,51 +712,12 @@ function openPost(p) {
   postChart()
 }
 function postChart() {
-  $('#postTotal').textContent = amount('views', postHourly ? post.gain : post.views) + ' views'
-  for (const button of all('#postRange button'))
-    button.setAttribute('aria-pressed', (button.dataset.range === 'hourly') === postHourly)
-  const plot = $('#postPlot')
-  plot.setAttribute(
-    'aria-label',
-    (postHourly ? 'Views gained each hour today.' : 'Lifetime views.') +
-      ' Use left and right arrows to explore.',
-  )
-  const legend = $('#postLegend')
-  legend.hidden = true
-  if (postHourly) {
-    const other = previous?.posts.find((p) => p.id === post.id)
-    const prior = other ? other.hourly.map(([t, n]) => [t + start - previous.start, n]) : []
-    const label = $('#comparison').value === 'week' ? 'Last week' : 'Yesterday'
-    if (prior.length) {
-      legend.hidden = false
-      legend.textContent =
-        label +
-        ' in gray · ' +
-        num(other.gain) +
-        ' views through ' +
-        hm(current.through.views) +
-        ' UTC'
-    }
-    graph(plot, post.hourly, '#37ea90', {
-      big: true,
-      bars: true,
-      domain: postDomain(post),
-      format: (n) => amount('views', n),
-      hourly: { through: current.through.views, prior, label },
-    })
-    return
-  }
   graph($('#postPlot'), post.series, '#37ea90', {
     big: true,
     zero: true,
     domain: [post.at, post.observed],
     daily: post.observed - post.at > 24 * H,
   })
-}
-$('#postRange').onclick = (event) => {
-  if (!event.target.dataset.range) return
-  postHourly = event.target.dataset.range === 'hourly'
-  postChart()
 }
 function move(by) {
   index = Math.max(0, Math.min(post.slides - 1, index + by))
@@ -959,7 +789,7 @@ function about() {
     ],
     [
       'Comparisons',
-      'Today starts at midnight UTC. Each metric compares through its latest update, using the same cutoff yesterday or a week ago. Downloads are grouped into five-minute intervals. RevenueCat comparisons use the last reading at or before the cutoff, within one hour. Missing readings appear as dashes.',
+      'Figures for today are provisional. Comparisons use the full previous calendar period. Small charts show daily totals over seven days for short selections. Tap any metric to explore it.',
     ],
     [
       'PostHog · ' + (data.app.downloads ? stamp(data.app.downloads.at) : 'Pending'),

@@ -737,27 +737,6 @@ dialog input {
   font-size: 14px;
   color: var(--sub);
 }
-#chartLegend {
-  display: flex;
-  gap: 5px 18px;
-  flex-wrap: wrap;
-  margin-top: 16px;
-  color: var(--sub);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-#chartLegend span::before {
-  content: '';
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 3px;
-  margin-right: 6px;
-  background: #90909d;
-}
-#chartLegend span:first-child::before {
-  background: var(--series);
-}
 #plot,
 #postPlot {
   position: relative;
@@ -788,7 +767,6 @@ dialog input {
   pointer-events: none;
 }
 .tooltip {
-  white-space: nowrap;
   border: 1px solid #ffffff26;
   box-shadow: 0 4px 20px #0007;
   background: #222226f5;
@@ -878,18 +856,6 @@ dialog input {
   font-size: 21px;
   font-weight: 590;
   letter-spacing: -0.04em;
-}
-#postRange {
-  flex: none;
-}
-#postRange button {
-  padding: 6px 9px;
-  font-size: 12px;
-}
-#postLegend {
-  font-size: 12px;
-  margin-top: 6px;
-  color: var(--sub);
 }
 #postStats {
   display: grid;
@@ -1088,10 +1054,6 @@ dialog input {
     padding: 0 27px 0 12px;
     width: 128px;
   }
-  #compareBox.same-time select {
-    width: auto;
-    font-size: 11px;
-  }
   #compareBox i:first-child {
     display: none;
   }
@@ -1199,16 +1161,6 @@ dialog input {
   }
 }
 @media (max-width: 490px) {
-  .chartHead {
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  #mode {
-    flex: none;
-  }
-  .postHeadline {
-    flex-wrap: wrap;
-  }
   main {
     margin: 0 13px;
     padding-top: 17px;

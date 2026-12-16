@@ -1,4 +1,4 @@
-import { appSeries, mergeApp, samples } from './series.mjs'
+import { appSeries, samples } from './series.mjs'
 // Discover public photo posts and keep raw provider responses out of the feed.
 import sharp from 'sharp'
 import { normalize, reconcile, discover } from './readings.mjs'
@@ -129,7 +129,7 @@ data.baseline = data.asOf
 data.asOf = Math.max(...data.rows.map((p) => p.observed))
 data.full = full
 data.accounts = handles.length
-data.app = mergeApp(
+Object.assign(
   data.app,
   appSeries(
     (key) => (fs.existsSync('.rise/' + key + '.json') ? json('.rise/' + key + '.json') : null),

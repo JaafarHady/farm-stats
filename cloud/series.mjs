@@ -64,29 +64,3 @@ export function appSeries(read, from) {
   }
   return app
 }
-
-// RevenueCat returns day-to-date totals. Save a timestamped reading only
-// for the UTC day being measured. A finalized day cannot fill earlier hours.
-export function mergeApp(...sources) {
-  const app = {}
-  for (const key of ['downloads', 'funnel', 'revenue', 'mrr', 'trials', 'paid']) {
-    const history = new Map()
-    for (const source of sources) {
-      const v = source?.[key]
-      if (!Array.isArray(v?.rows) || !Number.isSafeInteger(v.at)) continue
-      if (!app[key] || v.at >= app[key].at) app[key] = { at: v.at, rows: v.rows }
-      if (key === 'downloads' || key === 'funnel') continue
-      for (const [t, n] of v.history ?? []) {
-        if (Number.isSafeInteger(t) && t <= v.at && Number.isFinite(n)) history.set(t, n)
-      }
-      const date = new Date(v.at).toISOString().slice(0, 10)
-      const reading = v.rows.find(([d]) => d === date)
-      if (Number.isFinite(reading?.[1])) history.set(v.at, reading[1])
-    }
-    if (history.size) {
-      const since = app[key].at - 14 * 86400000
-      app[key].history = [...history].filter(([t]) => t >= since).sort(([a], [b]) => a - b)
-    }
-  }
-  return app
-}
