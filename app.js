@@ -58,7 +58,7 @@ const metrics = {
   posts: [
     'Posts',
     '#59acff',
-    'Public photo posts published by the tracked TikTok accounts during this period. Times are in UTC.',
+    'Public photo and video posts published by the tracked TikTok accounts during this period. Times are in UTC.',
   ],
   trials: [
     'New trials',
@@ -682,7 +682,8 @@ function openPost(p) {
   $('#hook').textContent =
     p.hook || (p.format === 'other' ? 'TikTok slideshow' : labelFor(p.format))
   $('#stamp').textContent = stamp(p.at)
-  $('#link').href = 'https://www.tiktok.com/@' + p.handle + '/photo/' + p.id
+  $('#link').href =
+    'https://www.tiktok.com/@' + p.handle + (p.kind === 'video' ? '/video/' : '/photo/') + p.id
   $('#postTotal').textContent = num(p.views) + ' views'
   $('#postDelta').textContent = amount('views', p.gain) + ' in range'
   const stats = $('#postStats')

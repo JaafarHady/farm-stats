@@ -103,7 +103,6 @@ export function discover(primary, known, now) {
     if (
       ids.has(p.id) ||
       !handles.has(p.handle) ||
-      p.kind !== 'photo' ||
       !Number.isSafeInteger(p.at) ||
       p.at < Date.parse('2026-12-16') ||
       p.at > now
@@ -114,6 +113,7 @@ export function discover(primary, known, now) {
       id: p.id,
       handle: p.handle,
       at: p.at,
+      kind: p.kind,
       format: 'other',
       hook: '',
       cover: false,

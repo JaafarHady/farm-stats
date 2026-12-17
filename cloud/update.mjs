@@ -1,5 +1,5 @@
 import { appSeries, samples } from './series.mjs'
-// Discover public photo posts and keep raw provider responses out of the feed.
+// Discover public photo and video posts and keep raw provider responses out of the feed.
 import sharp from 'sharp'
 import { normalize, reconcile, discover } from './readings.mjs'
 import { execFile } from 'node:child_process'
