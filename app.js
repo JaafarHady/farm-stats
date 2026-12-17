@@ -618,7 +618,13 @@ function gallery() {
       thumb.append(image)
     } else thumb.innerHTML = icon('posts')
     const copy = newEl('span', 'copy')
-    const name = p.hook || (p.format === 'other' ? 'TikTok slideshow' : labelFor(p.format))
+    const name =
+      p.hook ||
+      (p.format === 'other'
+        ? p.kind === 'video'
+          ? 'TikTok video'
+          : 'TikTok slideshow'
+        : labelFor(p.format))
     copy.append(newEl('b', '', name), newEl('span', 'handle', '@' + p.handle))
     const when = newEl('time')
     when.dateTime = new Date(p.at).toISOString()
@@ -680,7 +686,12 @@ function openPost(p) {
   index = 0
   $('#author').textContent = '@' + p.handle
   $('#hook').textContent =
-    p.hook || (p.format === 'other' ? 'TikTok slideshow' : labelFor(p.format))
+    p.hook ||
+    (p.format === 'other'
+      ? p.kind === 'video'
+        ? 'TikTok video'
+        : 'TikTok slideshow'
+      : labelFor(p.format))
   $('#stamp').textContent = stamp(p.at)
   $('#link').href =
     'https://www.tiktok.com/@' + p.handle + (p.kind === 'video' ? '/video/' : '/photo/') + p.id
