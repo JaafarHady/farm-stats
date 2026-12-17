@@ -151,14 +151,37 @@
         <button data-close aria-label="Close"><i data-icon="close"></i></button>
       </div>
       <div id="sources"></div>
+      <p id="runNote" role="status" hidden></p>
+      <div id="keyForm" hidden>
+        <label
+          >GitHub access key<input
+            id="key"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Paste once on this device"
+        /></label>
+        <p class="hint">
+          Stored only in this browser.
+          <a
+            href="https://github.com/settings/personal-access-tokens/new?name=farm-stats%20refresh&amp;description=Refresh%20button%20on%20the%20farm%20dashboard&amp;expires_in=none&amp;actions=write"
+            target="_blank"
+            rel="noopener"
+            >Create one ↗</a
+          >
+          with access to farm-stats only and Actions set to Read and write.
+        </p>
+      </div>
       <div class="row">
+        <button id="forget" class="quiet" hidden>Forget key</button>
         <a
+          id="runLink"
           href="https://github.com/JaafarHady/farm-stats/actions/workflows/refresh.yml"
           target="_blank"
           rel="noopener"
-          >Run on GitHub ↗</a
+          >Runs ↗</a
         >
-        <button id="reload" class="primary">Load latest</button>
+        <button id="reload" class="primary">Refresh now</button>
       </div>
     </dialog>
     <dialog id="viewer" aria-labelledby="author">

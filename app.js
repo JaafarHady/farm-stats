@@ -771,7 +771,7 @@ function render() {
   updateAge()
 }
 function updateAge() {
-  $('#age').textContent = age()
+  $('#age').textContent = refreshing || age()
   $('#refresh').classList.toggle('late', Date.now() - data.asOf > 90 * 60000)
   $('#updated').textContent = 'Updated ' + stamp(data.asOf)
 }
@@ -806,10 +806,115 @@ function about() {
   $('#details').showModal()
 }
 for (const button of all('[data-info],#refresh')) button.onclick = about
-$('#reload').onclick = () => {
-  $('#details').close()
-  load()
+// Start the GitHub refresh workflow from the page. The key is a fine-grained
+// token limited to Actions on farm-stats, kept in this browser only.
+const repoApi = 'https://api.github.com/repos/JaafarHady/farm-stats/actions'
+const keyName = 'farmRefreshKey'
+let refreshing = ''
+const gh = (url, opts = {}) =>
+  fetch(url, {
+    ...opts,
+    cache: 'no-store',
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: 'Bearer ' + localStorage.getItem(keyName),
+      'X-GitHub-Api-Version': '2022-11-28',
+    },
+  })
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+function refreshState(text, note) {
+  refreshing = text
+  $('#refresh').classList.toggle('busy', !!text)
+  $('#reload').disabled = !!text
+  $('#reload').textContent = text ? 'Refreshing…' : 'Refresh now'
+  $('#runNote').hidden = !note
+  $('#runNote').textContent = note || ''
+  if (data) updateAge()
 }
+function keyUi() {
+  const has = !!localStorage.getItem(keyName)
+  $('#forget').hidden = !has
+  if (has) $('#keyForm').hidden = true
+}
+async function refreshNow() {
+  const before = data?.asOf ?? 0
+  const sent = Date.now()
+  refreshState('Starting…', 'Asking GitHub to refresh. This takes about two minutes.')
+  try {
+    const res = await gh(repoApi + '/workflows/refresh.yml/dispatches', {
+      method: 'POST',
+      body: JSON.stringify({ ref: 'main' }),
+    })
+    if (res.status === 401 || res.status === 403 || res.status === 404) {
+      localStorage.removeItem(keyName)
+      keyUi()
+      $('#keyForm').hidden = false
+      return refreshState('', 'GitHub refused the key. Paste a new one.')
+    }
+    if (!res.ok) throw Error('dispatch ' + res.status)
+    let run
+    while (Date.now() - sent < 20 * 60000) {
+      await wait(8000)
+      const list = await gh(
+        repoApi + '/workflows/refresh.yml/runs?event=workflow_dispatch&per_page=5',
+      )
+      if (!list.ok) continue
+      run = (await list.json()).workflow_runs.find((r) => Date.parse(r.created_at) >= sent - 60000)
+      if (!run) continue
+      $('#runLink').href = run.html_url
+      const mins = Math.floor((Date.now() - sent) / 60000)
+      if (run.status === 'completed') break
+      refreshState(
+        run.status === 'queued' || run.status === 'pending' ? 'Queued…' : 'Refreshing…',
+        (run.status === 'in_progress' ? 'Reading TikTok and app stats' : 'Waiting for GitHub') +
+          (mins ? ' · ' + mins + ' min' : '') +
+          '.',
+      )
+    }
+    if (run?.status !== 'completed') throw Error('timeout')
+    if (run.conclusion !== 'success')
+      return refreshState('', 'The refresh run failed on GitHub. Open Runs for details.')
+    refreshState('Publishing…', 'Publishing the new numbers.')
+    for (let i = 0; i < 12; i++) {
+      await load()
+      if (data && data.asOf > before) break
+      await wait(10000)
+    }
+    refreshState(
+      '',
+      data && data.asOf > before
+        ? 'Updated ' + stamp(data.asOf) + '.'
+        : 'Run finished. No newer readings yet.',
+    )
+  } catch (err) {
+    console.error(err)
+    refreshState('', 'Could not reach GitHub. Try again, or open Runs.')
+  }
+}
+$('#reload').onclick = () => {
+  if (refreshing) return
+  if (!localStorage.getItem(keyName)) {
+    const value = $('#key').value.trim()
+    if (!value) {
+      $('#keyForm').hidden = false
+      $('#key').focus()
+      return
+    }
+    localStorage.setItem(keyName, value)
+    $('#key').value = ''
+    keyUi()
+  }
+  refreshNow()
+}
+$('#key').onkeydown = (e) => {
+  if (e.key === 'Enter') $('#reload').click()
+}
+$('#forget').onclick = () => {
+  localStorage.removeItem(keyName)
+  keyUi()
+  refreshState('', 'Key removed from this browser.')
+}
+keyUi()
 let resizeTimer
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer)

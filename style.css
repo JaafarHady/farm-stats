@@ -1342,3 +1342,42 @@ dialog input {
     font-size: 10px;
   }
 }
+.busy .status {
+  background: #6fb6ff;
+  box-shadow: 0 0 9px #6fb6ff99;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+#runNote {
+  font-size: 14px;
+  color: #b6b6bf;
+  margin: 0 0 14px;
+}
+#keyForm .hint {
+  font-size: 13px;
+  color: var(--sub);
+  line-height: 1.5;
+  margin: -8px 0 16px;
+}
+#details .row {
+  gap: 14px;
+}
+#details .row .primary {
+  margin-left: auto;
+}
+.quiet {
+  font-size: 14px;
+  color: var(--sub);
+}
+.primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+#keyForm .hint a {
+  display: inline;
+  color: #53eaa2;
+}
