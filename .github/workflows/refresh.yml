@@ -1,6 +1,11 @@
 name: Refresh phone stats
 on:
   workflow_dispatch:
+    inputs:
+      scheduled:
+        description: Hourly trigger from the farm Mac (skip if this hour has a sample, no forced cross-check)
+        type: boolean
+        default: false
   schedule:
     # Retry the hourly slot if GitHub delays or drops a scheduled event.
     - cron: '11,31,51 * * * *'
@@ -26,9 +31,11 @@ jobs:
           ref: main
       - name: Check whether the current UTC hour already has a sample
         id: slot
+        env:
+          TIMED: ${{ inputs.scheduled }}
         run: |
           node -e 'const last=require("./data.json").asOf
-            const due=process.env.GITHUB_EVENT_NAME!=="schedule" || Math.floor(last/3600000)<Math.floor(Date.now()/3600000)
+            const due=(process.env.GITHUB_EVENT_NAME!=="schedule" && process.env.TIMED!=="true") || Math.floor(last/3600000)<Math.floor(Date.now()/3600000)
             console.log("deploy="+due)' >> "$GITHUB_OUTPUT"
       - name: Install locked readers
         if: steps.slot.outputs.deploy == 'true' && github.event_name != 'push'
@@ -44,7 +51,7 @@ jobs:
         if: steps.slot.outputs.deploy == 'true' && github.event_name != 'push'
         env:
           MONID_API_KEY: ${{ secrets.MONID_API_KEY }}
-          CROSS: ${{ github.event_name == 'workflow_dispatch' }}
+          CROSS: ${{ github.event_name == 'workflow_dispatch' && !inputs.scheduled }}
         run: node cloud/update.mjs
       - name: Store verified readings
         if: steps.slot.outputs.deploy == 'true' && github.event_name != 'push'
