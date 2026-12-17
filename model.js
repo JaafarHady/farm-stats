@@ -1,5 +1,6 @@
-// All windows are half-open. Snapshot deltas belong to the check that recorded
-// them, including changes to posts published before the selected window.
+// All windows are half-open. Views belong to the day a post was published:
+// a period's views are the latest lifetime views of the posts published in it.
+// Gains recorded during the window stay available per post for All activity.
 const analytics = (() => {
   const hour = 3600000,
     day = 24 * hour
@@ -14,22 +15,23 @@ const analytics = (() => {
     for (const p of data.rows) {
       if (p.at >= end || start >= end) continue
       const published = p.at >= start
-      if (published) ticks.posts.push([p.at, 1])
+      const lifetime = Number.isFinite(p.views) ? p.views : (p.series.at(-1)?.[1] ?? null)
+      if (published) {
+        ticks.posts.push([p.at, 1])
+        if (lifetime !== null) ticks.views.push([p.at, lifetime])
+      }
       let last = 0,
         gain = null
       for (const [t, n] of p.series) {
         if (t >= end) break
-        if (t >= start) {
-          ticks.views.push([t, n - last])
-          gain = (gain ?? 0) + n - last
-        }
+        if (t >= start) gain = (gain ?? 0) + n - last
         last = n
       }
-      if (published || gain !== null) posts.push({ ...p, gain, published })
+      if (published || gain !== null) posts.push({ ...p, gain, lifetime, published })
     }
     ticks.posts.sort((a, b) => a[0] - b[0])
     ticks.views.sort((a, b) => a[0] - b[0])
-    values.views = ticks.views.length ? total(ticks.views) : null
+    values.views = start < end && start <= data.asOf ? total(ticks.views) : null
     values.posts = start < end && start <= data.asOf ? ticks.posts.length : null
     const app = data.app
     ticks.downloads = (app.downloads?.rows ?? []).filter(([t]) => t >= start && t < end)

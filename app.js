@@ -43,7 +43,7 @@ const metrics = {
   views: [
     'Views',
     '#38e690',
-    'All views gained in this period, including earlier posts. Each increase is assigned to the check that first recorded it.',
+    'Lifetime views of the posts published in this period, as of the latest check. Each post counts toward the day it was published.',
   ],
   downloads: [
     'Downloads',
@@ -457,8 +457,7 @@ function metricChart() {
   const points = analytics.series(range, k, cumulative)
   $('#metricNote').textContent =
     note +
-    (range === current ? '' : ' Chart shows the last seven days.') +
-    (k === 'views' ? ' Lines connect actual checks.' : '')
+    (range === current ? '' : ' Chart shows the last seven days.')
   const options = {
     big: true,
     format: (n) => amount(k, n),
@@ -474,7 +473,7 @@ function metricChart() {
         Math.min(range.end, k === 'downloads' ? data.app.downloads.at : data.asOf),
       ),
     ]
-    if (k !== 'views' && options.domain[1] > points.at(-1)[0])
+    if (options.domain[1] > points.at(-1)[0])
       points.push([options.domain[1], range.values[k]])
   } else if (!points.length && range.values[k] === 0) {
     points.push(
@@ -572,7 +571,7 @@ function gallery() {
       (!query ||
         [p.hook, '@' + p.handle, labelFor(p.format)].join(' ').toLowerCase().includes(query)),
   )
-  const value = (p) => (sort === 'views' ? p.gain : p[sort])
+  const value = (p) => (sort === 'views' ? p.lifetime : p[sort])
   rows.sort((a, b) =>
     sort === 'latest'
       ? b.at - a.at
@@ -630,10 +629,10 @@ function gallery() {
     )
     const spark = newEl('span', 'tinyChart')
     const score = newEl('span', 'score')
-    score.append(newEl('b', '', amount('views', p.gain)))
-    const last = p.series.filter(([t]) => t < end)
+    score.append(newEl('b', '', amount('views', p.lifetime)))
+    const last = p.series
     const prev = last.at(-2)
-    if (p.gain === null) score.append(newEl('span', 'muted', 'Pending'))
+    if (p.lifetime === null) score.append(newEl('span', 'muted', 'Pending'))
     else if (p.conflict && p.observed < end) {
       const badge = newEl('span', 'disputed', 'Disputed')
       badge.title = 'The two view counts disagree. Open the post for details.'
@@ -661,7 +660,7 @@ function gallery() {
     newEl(
       'p',
       'feed-note',
-      'Views gained in range · Change since the previous check · Lifetime trend',
+      'Lifetime views · Change since the previous check · Lifetime trend',
     ),
   )
 }
@@ -785,7 +784,7 @@ function about() {
       data.rows.filter((p) => !p.stale && !p.conflict).length +
         ' of ' +
         data.rows.length +
-        ' posts checked. New posts on tracked accounts appear on refresh. Views include gains on earlier posts. Lines join readings and the first check includes all views to date.',
+        ' posts checked. New posts on tracked accounts appear on refresh. Views are lifetime totals, counted on the day each post was published.',
     ],
     [
       'Comparisons',
