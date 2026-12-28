@@ -257,22 +257,48 @@ header {
   padding: 3px;
   white-space: nowrap;
 }
-.segmented button {
+.segmented button,
+.segmented a {
   height: 29px;
   padding: 0 15px;
   color: var(--sub);
   border-radius: 18px;
   font-weight: 500;
 }
-.segmented button:hover {
+.segmented button:hover,
+.segmented a:hover {
   color: white;
 }
+.segmented [aria-current='page'],
+.segmented [aria-current='page']:hover,
 .segmented [aria-pressed='true'],
 .segmented [aria-pressed='true']:hover {
   background: linear-gradient(#fcfcfc, #e7e7ea);
   color: #0a0a0b;
   box-shadow: 0 1px 6px #0004;
   font-weight: 600;
+}
+nav.segmented {
+  width: max-content;
+  margin-bottom: 22px;
+}
+.segmented a {
+  display: flex;
+  align-items: center;
+}
+#accountsBox {
+  margin-top: 28px;
+}
+#accounts {
+  padding: 20px;
+}
+#accounts .funnel-row,
+#accounts .funnel-head {
+  grid-template-columns: 1fr 42px 58px 66px;
+}
+#accounts .step {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #metrics {
   display: grid;
@@ -950,7 +976,8 @@ dialog input {
   .segmented {
     font-size: 12px;
   }
-  .segmented button {
+  .segmented button,
+  .segmented a {
     padding: 0 11px;
   }
   header {
@@ -1286,7 +1313,8 @@ dialog input {
   #dayNav {
     font-size: 12px;
   }
-  .segmented button {
+  .segmented button,
+  .segmented a {
     padding-inline: 10px;
   }
 }
@@ -1300,7 +1328,8 @@ dialog input {
   .heading h2 {
     font-size: 18px;
   }
-  .segmented button {
+  .segmented button,
+  .segmented a {
     padding-inline: 7px;
   }
   #postCount {

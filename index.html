@@ -16,6 +16,9 @@
   </head>
   <body>
     <main>
+      <nav class="segmented" aria-label="Pages">
+        <a href="./">Since Dec 10</a><a href="history.html">Since September</a>
+      </nav>
       <header>
         <div class="picker">
           <button id="dates" aria-expanded="false" aria-controls="menu">
@@ -108,6 +111,10 @@
               ></label>
             </div>
             <div id="funnel" class="surface"></div>
+            <div id="accountsBox" hidden>
+              <div class="row heading"><h2>Accounts</h2></div>
+              <div id="accounts" class="surface"></div>
+            </div>
           </section>
         </div>
         <footer>

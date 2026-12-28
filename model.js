@@ -35,7 +35,8 @@ const analytics = (() => {
     values.posts = start < end && start <= data.asOf ? ticks.posts.length : null
     const app = data.app
     ticks.downloads = (app.downloads?.rows ?? []).filter(([t]) => t >= start && t < end)
-    values.downloads = start < end && start <= app.downloads?.at ? total(ticks.downloads) : null
+    values.downloads = start < end && start <= app.downloads?.at && end > (app.downloads.since ?? 0)
+        ? total(ticks.downloads) : null
     for (const k of ['revenue', 'trials', 'mrr', 'paid']) {
       const daily = (app[k]?.rows ?? [])
         .map(([d, v]) => [Date.parse(d), v])
@@ -44,7 +45,7 @@ const analytics = (() => {
       values[k] =
         !daily.length || start % day !== 0 ? null : k === 'mrr' ? daily.at(-1)[1] : total(daily)
     }
-    return { start, end, posts, values, ticks }
+    return { start, end, posts, values, ticks, since: app.downloads?.since }
   }
 
   function series(r, key, cumulative = true) {
@@ -66,8 +67,9 @@ const analytics = (() => {
       return points
     }
     const buckets = new Map()
+    const first = Math.max(r.start, (key === 'downloads' && r.since) || 0)
     if (key === 'posts' || key === 'downloads') {
-      for (let t = Math.floor(r.start / unit) * unit; t < r.end; t += unit) buckets.set(t, 0)
+      for (let t = Math.floor(first / unit) * unit; t < r.end; t += unit) buckets.set(t, 0)
     }
     for (const [time, delta] of r.ticks[key]) {
       const t = Math.floor(time / unit) * unit
@@ -78,7 +80,7 @@ const analytics = (() => {
   }
 
   function funnel(source, from, end) {
-    if (!source || from > source.at || from >= end) return null
+    if (!source || from > source.at || from >= end || end <= source.since) return null
     const counts = Array(7).fill(0)
     for (const [d, ...row] of source.rows) {
       const t = Date.parse(d)
@@ -87,6 +89,24 @@ const analytics = (() => {
     }
     return counts
   }
-  return { report, series, funnel }
+  function accounts(posts) {
+    const by = new Map()
+    for (const p of posts)
+      if (p.published && p.lifetime !== null)
+        by.set(p.handle, [...(by.get(p.handle) ?? []), p.lifetime])
+    return [...by]
+      .map(([handle, v]) => {
+        v.sort((a, b) => a - b)
+        const m = v.length >> 1
+        return {
+          handle,
+          posts: v.length,
+          median: Math.round(v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2),
+          views: v.reduce((a, b) => a + b, 0),
+        }
+      })
+      .sort((a, b) => b.views - a.views)
+  }
+  return { report, series, funnel, accounts }
 })()
 if (typeof module !== 'undefined') module.exports = analytics

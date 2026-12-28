@@ -15,7 +15,8 @@ const config = {
     : {}),
   ...process.env,
 }
-const start = '2026-12-10',
+// First post. The main page still starts on December 10.
+const start = '2026-09-28',
   end = new Date().toISOString().slice(0, 10)
 const rc = (endpoint) =>
   JSON.parse(
@@ -86,7 +87,7 @@ function saveCohorts(rows) {
     new Set(rows.map((r) => r[0])).size !== rows.length
   )
     throw Error('Invalid PostHog response')
-  write(path.join(dataDir, 'posthog.json'), { at: new Date(), rows })
+  write(path.join(dataDir, 'posthog.json'), { at: new Date(), start, rows })
   console.log(
     'PostHog onboarding starts',
     rows.reduce((s, r) => s + r[1], 0),

@@ -11,6 +11,26 @@ export function samples(post, ...sets) {
   return [...byTime].sort(([a], [b]) => a - b)
 }
 
+// History keeps one reading per day, the last one, so the file stays small.
+export function daily(series) {
+  return [...new Map(series.map((x) => [Math.floor(x[0] / 86400000), x])).values()]
+}
+
+// The history page: skip sources read from a later start, and mark when app
+// tracking began so earlier days show no reading instead of zero.
+export function historySeries(read, from) {
+  const app = appSeries((key) => {
+    const input = read(key)
+    return input?.start && input.start <= from ? input : null
+  }, from)
+  if (app.downloads?.rows.length) {
+    const since = Math.floor(app.downloads.rows[0][0] / 86400000) * 86400000
+    app.downloads.since = since
+    if (app.funnel) app.funnel.since = since
+  }
+  return app
+}
+
 export function appSeries(read, from) {
   const app = {}
   for (const key of ['revenue', 'mrr', 'trials', 'paid', 'posthog']) {

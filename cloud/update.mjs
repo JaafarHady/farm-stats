@@ -1,4 +1,4 @@
-import { appSeries, samples } from './series.mjs'
+import { appSeries, daily, historySeries, samples } from './series.mjs'
 // Discover public photo and video posts and keep raw provider responses out of the feed.
 import sharp from 'sharp'
 import { normalize, reconcile, discover } from './readings.mjs'
@@ -10,7 +10,8 @@ import path from 'node:path'
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'farm-'))
 const json = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))
 const data = json('data.json'),
-  old = data.rows
+  old = data.rows,
+  past = json('history.json')
 const handles = [...new Set(old.map((p) => p.handle))]
 const cli = async (args) => {
   try {
@@ -26,6 +27,8 @@ const cross = process.env.CROSS === 'true' || new Date().getUTCHours() % 2 === 0
 let full = 0,
   received = 0
 const next = new Map()
+const readApp = (key) =>
+  fs.existsSync('.rise/' + key + '.json') ? json('.rise/' + key + '.json') : null
 async function cacheCover(id, src) {
   try {
     const url = new URL(src)
@@ -80,6 +83,19 @@ async function refresh(handle) {
   if (primary.length || secondary.length) received++
   const now = Date.now()
   const merged = reconcile(Object.fromEntries(prior.map((p) => [p.id, p])), primary, secondary, now)
+  // Older posts come from the same readings, at no extra cost.
+  const older = past.rows.filter((p) => p.handle === handle)
+  const checked = reconcile(Object.fromEntries(older.map((p) => [p.id, p])), primary, secondary, now)
+  for (const p of older) {
+    const m = checked[p.id]
+    for (const k of ['views', 'likes', 'saves', 'comments', 'shares', 'observed', 'via'])
+      p[k] = m[k]
+    p.conflict = m.conflict
+    p.alternateViews = m.alternateViews
+    p.carried = m.carried
+    p.stale = m.observed !== now
+    p.series = daily(samples(p, p.series))
+  }
   for (const p of [...prior, ...discover(primary, prior, now)]) {
     if (!p.cover && covers.has(p.id) && (await cacheCover(p.id, covers.get(p.id)))) {
       p.cover = true
@@ -131,11 +147,9 @@ data.full = full
 data.accounts = handles.length
 Object.assign(
   data.app,
-  appSeries(
-    (key) => (fs.existsSync('.rise/' + key + '.json') ? json('.rise/' + key + '.json') : null),
-    data.from,
-  ),
+  appSeries(readApp, data.from),
 )
+Object.assign(past.app, historySeries(readApp, past.from))
 const stale = data.rows.filter((p) => p.stale).length
 console.log(
   'Full feeds',
@@ -152,3 +166,4 @@ console.log(
 if (stale || full !== handles.length)
   console.warn('::warning::Partial refresh. Review coverage on the dashboard.')
 fs.writeFileSync('data.json', JSON.stringify(data))
+fs.writeFileSync('history.json', JSON.stringify(past))

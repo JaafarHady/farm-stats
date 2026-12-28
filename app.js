@@ -85,8 +85,14 @@ const presets = {
   week: 'Last week',
 }
 
+// history.html is this same page with the older posts and app numbers added.
+const isHistory = document.documentElement.dataset.page === 'history'
+all('nav a')[isHistory ? 1 : 0].setAttribute('aria-current', 'page')
+if (isHistory) $('#cohort').value = 'all'
+$('#accountsBox').hidden = !isHistory
+
 let data, current, previous, activeMetric, post, index
-let choice = 'today',
+let choice = isHistory ? 'all' : 'today',
   scope = 'published',
   mode = 'total',
   customStart,
@@ -560,6 +566,27 @@ function renderFunnel() {
   )
 }
 $('#cohort').onchange = renderFunnel
+function renderAccounts() {
+  const box = $('#accounts')
+  box.replaceChildren()
+  const line = (cls, cells) => {
+    const row = newEl('div', cls)
+    cells.forEach((x, i) =>
+      row.append(newEl(i === 3 ? 'b' : 'span', i ? '' : 'step', i && +x === x ? num(x) : x)),
+    )
+    box.append(row)
+    return row
+  }
+  const rows = analytics.accounts(current.posts)
+  if (!rows.length) return box.append(newEl('p', 'empty', 'No posts in this period.'))
+  line('row funnel-head', ['Account', 'Posts', 'Median', 'Views'])
+  for (const a of rows) {
+    const scale = newEl('span', 'scale')
+    scale.style.width = (a.views / (rows[0].views || 1)) * 100 + '%'
+    line('funnel-row', ['@' + a.handle, a.posts, a.median, a.views]).prepend(scale)
+  }
+  box.append(newEl('p', 'footnote', 'Posts published in the selected period · Lifetime views'))
+}
 
 function gallery() {
   const query = $('#search').value.trim().toLowerCase()
@@ -779,6 +806,7 @@ function render() {
   drawCards()
   gallery()
   renderFunnel()
+  if (isHistory) renderAccounts()
   updateAge()
 }
 function updateAge() {
@@ -812,6 +840,18 @@ function about() {
       'Daily US dollars after refunds. Paid subscription figures include paid product changes. App metrics cover all channels. Individual TikTok posts cannot be credited with specific downloads or purchases.',
     ],
   ]
+  if (isHistory)
+    entries.push([
+      'Before December 10',
+      'TikTok history starts with the first post on ' +
+        md(Date.parse(data.from)) +
+        ' and comes from Monox. Posts since removed from TikTok keep their last known count.' +
+        (data.app.downloads?.since
+          ? ' App tracking in PostHog began on ' +
+            md(data.app.downloads.since) +
+            ', so earlier downloads are unknown. Early app versions could not separate test installs from real ones, so downloads before December 10 may include a few tests.'
+          : ''),
+    ])
   for (const [heading, description] of entries)
     source.append(newEl('b', '', heading), newEl('p', '', description))
   $('#details').showModal()
@@ -942,6 +982,13 @@ async function load() {
     const res = await fetch('data.json?at=' + Date.now(), { cache: 'no-store' })
     if (!res.ok) throw Error()
     const next = await res.json()
+    if (isHistory) {
+      const old = await fetch('history.json?at=' + Date.now(), { cache: 'no-store' })
+      if (!old.ok) throw Error()
+      const { rows, from, app } = await old.json()
+      const known = new Set(next.rows.map((p) => p.id))
+      Object.assign(next, { from, app, rows: [...rows.filter((p) => !known.has(p.id)), ...next.rows] })
+    }
     if (
       !next.rows?.length ||
       !next.rows.every((p) => /^\d+$/.test(p.id) && Array.isArray(p.series))
